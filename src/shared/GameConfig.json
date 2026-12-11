@@ -1,0 +1,210 @@
+{
+  "version": 1,
+  "game": {
+    "title": "Emily's Party Plaza",
+    "subtitle": "Jump, collect stars, unlock pets, and play party minigames!",
+    "theme": "candy",
+    "clockTime": 14,
+    "gravity": 196.2
+  },
+  "player": {
+    "walkSpeed": 20,
+    "jumpPower": 56,
+    "starterCurrency": 25,
+    "trailEnabled": true,
+    "trailColor": "#FF6BD6"
+  },
+  "currency": {
+    "name": "Stars",
+    "emoji": "⭐"
+  },
+  "world": {
+    "hub": {
+      "size": 84,
+      "floorColor": "#FFF0FA",
+      "accentColor": "#FF6BD6",
+      "welcomeSign": "Welcome to Emily's Party Plaza!"
+    },
+    "platforms": [
+      {
+        "id": "obby-step-1",
+        "name": "Cotton Candy Step",
+        "position": [0, 6, -54],
+        "size": [12, 2, 12],
+        "color": "#FF9CE3",
+        "motion": "static"
+      },
+      {
+        "id": "obby-step-2",
+        "name": "Sky Glider",
+        "position": [0, 11, -72],
+        "size": [12, 2, 10],
+        "color": "#7AE7FF",
+        "motion": "moving",
+        "moveOffset": [14, 0, 0],
+        "moveSpeed": 1.6
+      },
+      {
+        "id": "obby-step-3",
+        "name": "Lemonade Spinner",
+        "position": [0, 16, -90],
+        "size": [14, 2, 14],
+        "color": "#FFE066",
+        "motion": "spinning",
+        "spinSpeed": 1.2
+      },
+      {
+        "id": "obby-prize-island",
+        "name": "Starlight Lookout",
+        "position": [0, 20, -112],
+        "size": [22, 3, 22],
+        "color": "#C49BFF",
+        "motion": "static"
+      }
+    ],
+    "bouncePads": [
+      {
+        "id": "plaza-bounce-west",
+        "name": "Mega Trampoline",
+        "position": [-24, 1.5, -14],
+        "size": [9, 1.5, 9],
+        "color": "#FF5EC4",
+        "power": 110
+      },
+      {
+        "id": "obby-launch-pad",
+        "name": "Obby Launcher",
+        "position": [0, 1.5, -40],
+        "size": [8, 1.5, 8],
+        "color": "#5CE1E6",
+        "power": 82
+      }
+    ],
+    "speedPads": [
+      {
+        "id": "plaza-turbo-east",
+        "name": "Rainbow Dash Strip",
+        "position": [24, 1.2, -10],
+        "size": [8, 1, 14],
+        "color": "#5BFFB0",
+        "boostSpeed": 42,
+        "duration": 5
+      }
+    ],
+    "collectibles": [
+      {
+        "id": "star-plaza-1",
+        "position": [-14, 5, -18],
+        "value": 5,
+        "color": "#FFD93D",
+        "respawnSeconds": 10
+      },
+      {
+        "id": "star-plaza-2",
+        "position": [14, 5, -18],
+        "value": 5,
+        "color": "#FFD93D",
+        "respawnSeconds": 10
+      },
+      {
+        "id": "star-obby-1",
+        "position": [0, 11, -54],
+        "value": 10,
+        "color": "#FF9CE3",
+        "respawnSeconds": 12
+      },
+      {
+        "id": "star-lookout-jackpot",
+        "position": [0, 26, -112],
+        "value": 25,
+        "color": "#FFE066",
+        "respawnSeconds": 20
+      }
+    ],
+    "checkpoints": [
+      {
+        "id": "checkpoint-start",
+        "name": "Plaza Start",
+        "order": 1,
+        "position": [0, 1.2, -32],
+        "color": "#7AE7FF"
+      },
+      {
+        "id": "checkpoint-lookout",
+        "name": "Starlight Lookout",
+        "order": 2,
+        "position": [0, 22, -112],
+        "color": "#C49BFF"
+      }
+    ],
+    "portals": [
+      {
+        "id": "portal-lookout-return",
+        "name": "Back to Plaza",
+        "position": [7, 25, -112],
+        "targetPosition": [0, 6, 8],
+        "color": "#9B72FF"
+      }
+    ],
+    "npcs": [
+      {
+        "id": "npc-pip",
+        "name": "Pip the Party Guide",
+        "position": [12, 4, 12],
+        "shirtColor": "#FF6BD6",
+        "accentColor": "#FFE066",
+        "lines": [
+          "Hi! Welcome to Emily's Party Plaza!",
+          "Jump on the pink trampoline, try the sky obby, or open the Shop to adopt a Floating Buddy!",
+          "Every few seconds a surprise Party Minigame starts right here on the plaza. Have fun!"
+        ]
+      }
+    ]
+  },
+  "shop": [
+    {
+      "id": "trail-rainbow",
+      "name": "Sparkle Rainbow Trail",
+      "description": "Leaves a bright cotton-candy trail behind you as you run!",
+      "type": "trail",
+      "price": 15,
+      "color": "#FF6BD6",
+      "secondaryColor": "#5CE1E6"
+    },
+    {
+      "id": "boost-turbo-boots",
+      "name": "Turbo Sneakers",
+      "description": "Zoom around the plaza super fast!",
+      "type": "speed",
+      "price": 25,
+      "color": "#5BFFB0",
+      "bonus": 14
+    },
+    {
+      "id": "boost-moon-crown",
+      "name": "Moon Jump Crown",
+      "description": "Bounce way higher onto sky islands!",
+      "type": "jump",
+      "price": 30,
+      "color": "#C49BFF",
+      "bonus": 26
+    },
+    {
+      "id": "pet-star-buddy",
+      "name": "Floating Star Buddy",
+      "description": "A cute glowing star friend who floats right beside you!",
+      "type": "pet",
+      "price": 40,
+      "color": "#FFE066",
+      "shape": "star"
+    }
+  ],
+  "minigames": {
+    "enabled": true,
+    "intermissionSeconds": 18,
+    "roundSeconds": 25,
+    "winReward": 20,
+    "participationReward": 5,
+    "rotation": ["StarShower", "ColorDrop"]
+  }
+}

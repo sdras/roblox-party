@@ -1,0 +1,7 @@
+# Cross-platform Roblox developer toolchain managed by Rokit.
+# Install Rokit from https://github.com/rojo-rbx/rokit, then run `rokit install`.
+
+[tools]
+rojo = "rojo-rbx/rojo@7.7.1"
+stylua = "JohnnyMorganz/StyLua@2.5.2"
+selene = "Kampfkarren/selene@0.31.0"

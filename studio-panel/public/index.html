@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Emily's Roblox Party Control Panel</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <span class="brand-badge" aria-hidden="true">🎉</span>
+      <div>
+        <h1 id="header-title">Emily's Party Plaza</h1>
+        <p class="header-sub">Companion Control Panel — tweak your world, sync live, and undo anytime</p>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <div class="status-pills" aria-label="Connection status">
+        <span id="pill-rojo" class="pill pill-neutral">Rojo: checking...</span>
+        <span id="pill-studio" class="pill pill-neutral">Studio: checking...</span>
+        <span id="pill-saves" class="pill pill-neutral">Savepoints: 0</span>
+      </div>
+      <div class="sync-buttons">
+        <button type="button" id="btn-rojo-toggle" class="btn btn-primary">Start Live Sync</button>
+        <button type="button" id="btn-rojo-build" class="btn btn-secondary">Build .rbxl</button>
+        <button type="button" id="btn-setup-guide" class="btn btn-ghost">Setup &amp; MCP Guide</button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="tab-bar" role="tablist" aria-label="Control panel sections">
+    <button type="button" role="tab" id="tab-knobs" aria-selected="true" aria-controls="panel-knobs" class="tab-btn is-active">
+      🎛️ Game Knobs
+    </button>
+    <button type="button" role="tab" id="tab-world" aria-selected="false" aria-controls="panel-world" class="tab-btn">
+      🗺️ World &amp; Shop
+    </button>
+    <button type="button" role="tab" id="tab-timemachine" aria-selected="false" aria-controls="panel-timemachine" class="tab-btn">
+      🕰️ Time Machine
+    </button>
+    <button type="button" role="tab" id="tab-sparks" aria-selected="false" aria-controls="panel-sparks" class="tab-btn">
+      ✨ Prompt Sparks
+    </button>
+    <label class="peek-toggle">
+      <input type="checkbox" id="toggle-peek" />
+      <span>Peek behind the curtain (show code hints)</span>
+    </label>
+  </nav>
+
+  <main class="main-shell">
+    <div id="inline-status" class="inline-status" aria-live="polite" hidden></div>
+
+    <!-- TAB 1: GAME KNOBS -->
+    <section id="panel-knobs" role="tabpanel" aria-labelledby="tab-knobs" class="tab-panel">
+      <form id="knobs-form" novalidate>
+        <div class="panel-grid">
+          <article class="card">
+            <h2>🎨 Name &amp; World Theme</h2>
+            <div class="field">
+              <label for="input-title">Game Title</label>
+              <input id="input-title" name="title" type="text" required minlength="1" maxlength="60" data-error="title-error" />
+              <div id="title-error" class="error-msg">
+                <span role="img" aria-label="Error">❌</span> Please give your game a fun name!
+              </div>
+              <code class="peek-hint">GameConfig.game.title</code>
+            </div>
+
+            <div class="field">
+              <label for="input-welcome">Welcome Arch Sign</label>
+              <input id="input-welcome" name="welcomeSign" type="text" required maxlength="80" data-error="welcome-error" />
+              <div id="welcome-error" class="error-msg">
+                <span role="img" aria-label="Error">❌</span> Please enter a welcome message for the arch.
+              </div>
+              <code class="peek-hint">GameConfig.world.hub.welcomeSign</code>
+            </div>
+
+            <fieldset class="theme-fieldset">
+              <legend>Pick a Theme</legend>
+              <div id="theme-grid" class="theme-grid"></div>
+              <code class="peek-hint">GameConfig.game.theme → Lighting &amp; ColorUtils</code>
+            </fieldset>
+
+            <div class="two-col">
+              <div class="field">
+                <label for="input-currency-name">Currency Name</label>
+                <input id="input-currency-name" name="currencyName" type="text" required maxlength="24" data-error="currency-error" />
+                <div id="currency-error" class="error-msg">
+                  <span role="img" aria-label="Error">❌</span> Enter a name like Stars or Cupcakes.
+                </div>
+              </div>
+              <div class="field">
+                <label for="input-currency-emoji">Currency Emoji</label>
+                <input id="input-currency-emoji" name="currencyEmoji" type="text" maxlength="6" />
+              </div>
+            </div>
+          </article>
+
+          <article class="card">
+            <h2>🚀 Player Feel &amp; Physics</h2>
+
+            <div class="slider-field">
+              <div class="slider-header">
+                <label for="range-walk">Walk Speed</label>
+                <output id="out-walk" for="range-walk">20</output>
+              </div>
+              <input id="range-walk" type="range" min="10" max="60" step="1" />
+              <code class="peek-hint">Humanoid.WalkSpeed (default Roblox is 16)</code>
+            </div>
+
+            <div class="slider-field">
+              <div class="slider-header">
+                <label for="range-jump">Jump Height Power</label>
+                <output id="out-jump" for="range-jump">56</output>
+              </div>
+              <input id="range-jump" type="range" min="30" max="150" step="2" />
+              <code class="peek-hint">Humanoid.JumpPower (higher = super jumps!)</code>
+            </div>
+
+            <div class="slider-field">
+              <div class="slider-header">
+                <label for="range-gravity">World Gravity</label>
+                <output id="out-gravity" for="range-gravity">196</output>
+              </div>
+              <input id="range-gravity" type="range" min="40" max="260" step="2" />
+              <code class="peek-hint">Workspace.Gravity (lower = floaty moon jumps!)</code>
+            </div>
+
+            <div class="slider-field">
+              <div class="slider-header">
+                <label for="range-clock">Time of Day</label>
+                <output id="out-clock" for="range-clock">14:00</output>
+              </div>
+              <input id="range-clock" type="range" min="0" max="24" step="1" />
+              <code class="peek-hint">Lighting.ClockTime (14 = sunny, 21 = starry night)</code>
+            </div>
+
+            <div class="two-col">
+              <div class="field">
+                <label for="input-starter-coins">Starter Currency</label>
+                <input id="input-starter-coins" type="number" min="0" max="10000" step="5" />
+              </div>
+              <div class="field">
+                <label for="input-trail-color">Sparkle Trail Color</label>
+                <div class="color-row">
+                  <input id="input-trail-color" type="color" />
+                  <label class="inline-check">
+                    <input id="input-trail-enabled" type="checkbox" />
+                    <span>Trail On</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <article class="card">
+            <h2>🎈 Party Minigames</h2>
+            <label class="inline-check big-check">
+              <input id="input-mg-enabled" type="checkbox" />
+              <span>Run surprise party minigames automatically</span>
+            </label>
+            <code class="peek-hint">MinigameManager.luau + GameConfig.minigames</code>
+
+            <div class="two-col">
+              <div class="field">
+                <label for="input-mg-intermission">Break Between Games (sec)</label>
+                <input id="input-mg-intermission" type="number" min="5" max="120" />
+              </div>
+              <div class="field">
+                <label for="input-mg-duration">Round Length (sec)</label>
+                <input id="input-mg-duration" type="number" min="10" max="120" />
+              </div>
+            </div>
+
+            <fieldset class="rotation-fieldset">
+              <legend>Minigames in Rotation</legend>
+              <div id="minigame-list" class="checkbox-list"></div>
+            </fieldset>
+          </article>
+        </div>
+
+        <div class="sticky-save-bar">
+          <span class="save-note">Changes save to <code>src/shared/GameConfig.json</code> and sync live via Rojo!</span>
+          <button type="submit" class="btn btn-primary btn-lg">💾 Save &amp; Sync to Roblox</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- TAB 2: WORLD & SHOP -->
+    <section id="panel-world" role="tabpanel" aria-labelledby="tab-world" class="tab-panel" hidden>
+      <div class="panel-grid">
+        <article class="card">
+          <h2>🗣️ Friendly NPCs</h2>
+          <p class="card-sub">Walk up to any NPC in Roblox and press E to chat!</p>
+          <div id="npc-list" class="item-stack"></div>
+          <form id="add-npc-form" class="mini-form" novalidate>
+            <h3>Add a New NPC</h3>
+            <div class="two-col">
+              <div class="field">
+                <label for="npc-name">NPC Name</label>
+                <input id="npc-name" type="text" placeholder="e.g. Mochi the Cat" required data-error="npc-name-error" />
+                <div id="npc-name-error" class="error-msg">
+                  <span role="img" aria-label="Error">❌</span> Give your NPC a name!
+                </div>
+              </div>
+              <div class="field">
+                <label for="npc-color">Outfit Color</label>
+                <input id="npc-color" type="color" value="#FF9CE3" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="npc-line">What should they say?</label>
+              <input id="npc-line" type="text" placeholder="Hi! Try jumping on the pink trampoline!" required data-error="npc-line-error" />
+              <div id="npc-line-error" class="error-msg">
+                <span role="img" aria-label="Error">❌</span> Write at least one greeting line.
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary">+ Add NPC &amp; Sync</button>
+          </form>
+        </article>
+
+        <article class="card">
+          <h2>🦘 Bounce Pads</h2>
+          <p class="card-sub">Super-bouncy trampolines placed on the Party Plaza.</p>
+          <div id="bounce-list" class="item-stack"></div>
+          <form id="add-bounce-form" class="mini-form" novalidate>
+            <h3>Add a Bounce Pad</h3>
+            <div class="two-col">
+              <div class="field">
+                <label for="bounce-name">Pad Name</label>
+                <input id="bounce-name" type="text" placeholder="Rainbow Spring" required data-error="bounce-name-error" />
+                <div id="bounce-name-error" class="error-msg">
+                  <span role="img" aria-label="Error">❌</span> Give this pad a name!
+                </div>
+              </div>
+              <div class="field">
+                <label for="bounce-power">Bounce Power (40–200)</label>
+                <input id="bounce-power" type="number" min="40" max="200" value="115" required />
+              </div>
+            </div>
+            <div class="field">
+              <label for="bounce-color">Glow Color</label>
+              <input id="bounce-color" type="color" value="#5CE1E6" />
+            </div>
+            <button type="submit" class="btn btn-primary">+ Add Bounce Pad &amp; Sync</button>
+          </form>
+        </article>
+
+        <article class="card">
+          <h2>🛍️ Party Shop Items</h2>
+          <p class="card-sub">Unlockable trails, power-ups, and floating pet buddies.</p>
+          <div id="shop-list" class="item-stack"></div>
+          <form id="add-shop-form" class="mini-form" novalidate>
+            <h3>Add a Shop Reward</h3>
+            <div class="two-col">
+              <div class="field">
+                <label for="shop-name">Item Name</label>
+                <input id="shop-name" type="text" placeholder="Cotton Candy Pet" required data-error="shop-name-error" />
+                <div id="shop-name-error" class="error-msg">
+                  <span role="img" aria-label="Error">❌</span> Give this item a name!
+                </div>
+              </div>
+              <div class="field">
+                <label for="shop-type">Type</label>
+                <select id="shop-type">
+                  <option value="pet">Floating Pet Buddy</option>
+                  <option value="trail">Sparkle Trail</option>
+                  <option value="speed">Speed Boost</option>
+                  <option value="jump">Jump Boost</option>
+                </select>
+              </div>
+            </div>
+            <div class="two-col">
+              <div class="field">
+                <label for="shop-price">Price</label>
+                <input id="shop-price" type="number" min="0" max="5000" value="25" required />
+              </div>
+              <div class="field">
+                <label for="shop-color">Glow Color</label>
+                <input id="shop-color" type="color" value="#FFE066" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="shop-desc">Short Description</label>
+              <input id="shop-desc" type="text" placeholder="A cute glowing buddy who floats beside you!" />
+            </div>
+            <button type="submit" class="btn btn-primary">+ Add Shop Item &amp; Sync</button>
+          </form>
+        </article>
+      </div>
+    </section>
+
+    <!-- TAB 3: TIME MACHINE -->
+    <section id="panel-timemachine" role="tabpanel" aria-labelledby="tab-timemachine" class="tab-panel" hidden>
+      <div class="panel-grid single-col">
+        <article class="card">
+          <h2>🕰️ Time Machine (Safe Checkpoints &amp; Undo)</h2>
+          <p class="card-sub">
+            Save a checkpoint before trying a wild experiment! Restoring an older savepoint automatically backs up your current world first, so you can never lose work.
+          </p>
+
+          <form id="snapshot-form" class="inline-form" novalidate>
+            <div class="field grow">
+              <label for="snapshot-label">Checkpoint Label</label>
+              <input id="snapshot-label" type="text" placeholder="e.g. Before trying super low moon gravity" required data-error="snapshot-error" />
+              <div id="snapshot-error" class="error-msg">
+                <span role="img" aria-label="Error">❌</span> Write a short note for this savepoint.
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary">📸 Save Checkpoint</button>
+          </form>
+
+          <ul id="snapshot-list" class="snapshot-list"></ul>
+        </article>
+      </div>
+    </section>
+
+    <!-- TAB 4: PROMPT SPARKS -->
+    <section id="panel-sparks" role="tabpanel" aria-labelledby="tab-sparks" class="tab-panel" hidden>
+      <div class="sparks-intro card">
+        <h2>✨ Prompt Sparks for Your AI Helper</h2>
+        <p class="card-sub">
+          Click <strong>Copy Prompt</strong> on any idea below, paste it into Antigravity, Claude, or Cursor, and watch your world come to life!
+        </p>
+      </div>
+      <div id="sparks-grid" class="sparks-grid"></div>
+    </section>
+  </main>
+
+  <!-- Native Modal Dialog: Time Machine Restore Confirmation -->
+  <dialog id="restore-dialog" aria-labelledby="restore-dialog-title">
+    <h1 id="restore-dialog-title">Restore this Time Machine checkpoint?</h1>
+    <p id="restore-dialog-desc">
+      Your current game will be automatically backed up first, and then your world will travel back to this checkpoint.
+    </p>
+    <form method="dialog" class="dialog-actions">
+      <button type="submit" value="cancel" class="btn btn-secondary" autofocus>Keep Current World</button>
+      <button type="submit" value="confirm" class="btn btn-primary">🕰️ Restore Checkpoint</button>
+    </form>
+  </dialog>
+
+  <!-- Native Modal Dialog: Setup & Studio Built-in MCP Guide (with light-dismiss) -->
+  <dialog id="setup-dialog" closedby="any" aria-labelledby="setup-dialog-title">
+    <h1 id="setup-dialog-title">🚀 Quick Setup &amp; Roblox Studio AI Connect</h1>
+    <ol class="guide-steps">
+      <li><strong>Install &amp; build once:</strong> Run <code>npm run setup</code> in this folder to install Rokit, Rojo, the Rojo Studio plugin, and build <code>roblox-party.rbxl</code>.</li>
+      <li><strong>Open your game:</strong> Double-click <code>roblox-party.rbxl</code> in Roblox Studio.</li>
+      <li><strong>Turn on Studio's built-in MCP server (3 clicks):</strong>
+        In Roblox Studio's top-right corner, click <strong>Assistant</strong> → <strong>...</strong> → <strong>Manage MCP Servers</strong> → toggle <strong>Enable Studio as MCP server</strong> → pick your AI tool under <strong>Quick connect</strong>.
+      </li>
+      <li><strong>Connect Live Sync:</strong> Click <strong>Start Live Sync</strong> in this panel, then in Roblox Studio open <strong>Plugins → Rojo → Connect</strong> and press <strong>Play (F5)</strong>!</li>
+    </ol>
+    <form method="dialog" class="dialog-actions">
+      <button type="submit" value="close" class="btn btn-primary" autofocus>Got it!</button>
+    </form>
+  </dialog>
+
+  <!-- Accessible Notifications Region (Top-Layer Popover Toasts + Screen Reader Fallback) -->
+  <div id="toast-region" role="region" aria-label="Notifications" class="toast-region"></div>
+  <p class="visually-hidden">Screen reader announcements</p>
+  <div id="sr-announcer" aria-live="polite" class="visually-hidden"></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

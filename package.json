@@ -1,0 +1,23 @@
+{
+  "name": "roblox-party",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Kid-friendly, agent-ready Roblox game starter kit and companion control panel for Emily",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "start": "node studio-panel/server.mjs",
+    "panel": "node studio-panel/server.mjs",
+    "sync": "node scripts/rojo-run.mjs serve",
+    "build": "node scripts/rojo-run.mjs build",
+    "validate": "node scripts/validate.mjs",
+    "save": "node scripts/snapshot.mjs save",
+    "history": "node scripts/snapshot.mjs list",
+    "undo": "node scripts/snapshot.mjs undo",
+    "restore": "node scripts/snapshot.mjs restore",
+    "test": "node --test tests/*.test.mjs"
+  }
+}

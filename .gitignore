@@ -1,0 +1,14 @@
+# Generated Roblox place files
+*.rbxl
+*.rbxlx
+*.rbxl.lock
+*.rbxlx.lock
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.swp
+
+# Node / temp
+node_modules/
+.tmp/
