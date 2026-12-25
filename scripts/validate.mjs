@@ -23,10 +23,12 @@ function stripLuauCommentsAndStrings(source) {
   let out = "";
   let i = 0;
   while (i < source.length) {
-    // Long block comment --[[ ... ]]
-    if (source.startsWith("--[[", i)) {
-      const end = source.indexOf("]]", i + 4);
-      i = end === -1 ? source.length : end + 2;
+    // Long block comment --[=*[ ... ]=*]
+    const blockComment = source.slice(i).match(/^--\[(=*)\[/);
+    if (blockComment) {
+      const closing = `]${blockComment[1]}]`;
+      const end = source.indexOf(closing, i + blockComment[0].length);
+      i = end === -1 ? source.length : end + closing.length;
       out += " ";
       continue;
     }
@@ -36,9 +38,18 @@ function stripLuauCommentsAndStrings(source) {
       i = end === -1 ? source.length : end;
       continue;
     }
-    // Quoted strings "..." or '...'
+    // Long bracket string [=*[ ... ]=*]
+    const longStr = source.slice(i).match(/^\[(=*)\[/);
+    if (longStr) {
+      const closing = `]${longStr[1]}]`;
+      const end = source.indexOf(closing, i + longStr[0].length);
+      i = end === -1 ? source.length : end + closing.length;
+      out += '""';
+      continue;
+    }
+    // Quoted strings "...", '...', or backtick strings `...`
     const ch = source[i];
-    if (ch === '"' || ch === "'") {
+    if (ch === '"' || ch === "'" || ch === "`") {
       i += 1;
       while (i < source.length && source[i] !== ch) {
         if (source[i] === "\\") i += 2;
@@ -54,35 +65,73 @@ function stripLuauCommentsAndStrings(source) {
   return out;
 }
 
+const INLINE_IF_PRECEDERS = new Set([
+  "=",
+  "(",
+  "[",
+  "{",
+  ",",
+  "+",
+  "-",
+  "*",
+  "/",
+  "//",
+  "%",
+  "^",
+  "..",
+  "==",
+  "~=",
+  "<",
+  ">",
+  "<=",
+  ">=",
+  "return",
+  "and",
+  "or",
+  "not",
+]);
+
 export function checkLuauBlockBalance(source) {
   const cleaned = stripLuauCommentsAndStrings(source);
-  const tokens = cleaned.match(/\b[A-Za-z_][A-Za-z0-9_]*\b/g) || [];
+  const tokens =
+    cleaned.match(
+      /==|~=|<=|>=|\.\.|\/\/|""|\d+(?:\.\d+)?|[A-Za-z_][A-Za-z0-9_]*|[=+\-*/%^<>(){}\[\],;.:]/g
+    ) || [];
   let depth = 0;
+  // Track open `if` constructs: "block" (needs `end`) or "inline" (Luau if-then-else expression)
+  const ifStack = [];
 
   for (let i = 0; i < tokens.length; i++) {
     const tok = tokens[i];
-    const prev = tokens[i - 1];
-    const next = tokens[i + 1];
+    const prev = i > 0 ? tokens[i - 1] : null;
+    const isFieldAccess = prev === "." || prev === ":";
 
-    // Luau inline `if ... then ... else ...` expressions don't end with `end`
-    // Heuristic: `if` preceded by `=`, `return`, `(`, `,`, or `else` without matching `end`
+    if (isFieldAccess) {
+      continue;
+    }
+
     if (tok === "function") {
       depth += 1;
     } else if (tok === "do") {
       depth += 1;
+    } else if (tok === "if") {
+      const topIf = ifStack[ifStack.length - 1];
+      const isInline =
+        (prev !== null && INLINE_IF_PRECEDERS.has(prev)) ||
+        (prev === "then" && topIf === "inline") ||
+        (prev === "else" && topIf === "inline") ||
+        (prev === "elseif" && topIf === "inline");
+      ifStack.push(isInline ? "inline" : "block");
     } else if (tok === "then") {
-      // Only count block `if ... then` (not inline `local x = if ... then a else b`)
-      // Walk back to find matching `if`
-      let j = i - 1;
-      while (j >= 0 && tokens[j] !== "if" && tokens[j] !== "elseif") {
-        j -= 1;
-      }
-      const isElseIf = j >= 0 && tokens[j] === "elseif";
-      if (!isElseIf && j >= 0) {
-        // Check source text right before this `if` to see if it's an inline expression
-        const prefixCheck = prev;
-        void prefixCheck;
+      const topIf = ifStack[ifStack.length - 1];
+      if (topIf === "block") {
         depth += 1;
+        // Mark this block-if as counted so any `elseif ... then` does not double-count
+        ifStack[ifStack.length - 1] = "block-counted";
+      }
+    } else if (tok === "else") {
+      if (ifStack[ifStack.length - 1] === "inline") {
+        ifStack.pop();
       }
     } else if (tok === "repeat") {
       depth += 1;
@@ -90,8 +139,10 @@ export function checkLuauBlockBalance(source) {
       depth -= 1;
     } else if (tok === "end") {
       depth -= 1;
+      if (ifStack[ifStack.length - 1] === "block-counted" || ifStack[ifStack.length - 1] === "block") {
+        ifStack.pop();
+      }
     }
-    void next;
   }
 
   return depth;
@@ -229,6 +280,13 @@ export function validateProject(root = REPO_ROOT) {
     }
     if (parens !== 0 || braces !== 0 || brackets !== 0) {
       errors.push(`${rel}: unbalanced delimiters (parens=${parens}, braces=${braces}, brackets=${brackets}).`);
+    }
+
+    const blockBalance = checkLuauBlockBalance(content);
+    if (blockBalance !== 0) {
+      errors.push(
+        `${rel}: unbalanced Luau blocks (balance=${blockBalance > 0 ? `+${blockBalance} missing 'end'` : `${blockBalance} extra 'end'`}).`
+      );
     }
   }
 

@@ -17,6 +17,7 @@ const SPARKS = [
 ];
 const SECTIONS = {
   knobs: ["Your world", "A few small changes. A whole new feeling."],
+  games: ["My games", "Make as many Roblox worlds as you imagine, and switch anytime."],
   agent: ["Make a change", "Tell your agent what you imagine. Make it real together."],
   world: ["Characters & shop", "Fill your world with people, places, and little discoveries."],
   timemachine: ["Time Machine", "Try something new. Keep a way back."],
@@ -27,10 +28,66 @@ let agentWorking = false;
 let sessionToken = null;
 let currentConfig = null;
 let currentStatus = null;
+let currentGames = { activeId: null, games: [], templates: [] };
 let dirty = false;
 let busy = false;
 let pendingRestore = null;
+let pendingRenameGameId = null;
+let pendingDeleteGameId = null;
+let editingNpcId = null;
+let editingBounceId = null;
+let editingShopId = null;
 let formBaseline = "";
+let statusPollTimer = null;
+let setupPollTimer = null;
+
+// Single polite live region for accessible error announcement on blur/change
+const errorAnnouncer = document.createElement("div");
+errorAnnouncer.setAttribute("aria-live", "polite");
+errorAnnouncer.className = "visually-hidden";
+document.body.append(errorAnnouncer);
+let announceTimer = null;
+
+function linkError(el, shown) {
+  const errorId = el.dataset.error;
+  if (!errorId) return;
+  const ids = (el.getAttribute("aria-describedby") || "").split(/\s+/).filter(id => id && id !== errorId);
+  if (shown) ids.push(errorId);
+  if (ids.length) el.setAttribute("aria-describedby", ids.join(" "));
+  else el.removeAttribute("aria-describedby");
+}
+
+function syncFieldAria(el, announce = false) {
+  if (!el.matches?.("input, select, textarea") || !el.dataset.error) return;
+  const invalid = el.matches(":user-invalid") || el.classList.contains("user-invalid-fallback");
+  el.setAttribute("aria-invalid", invalid ? "true" : "false");
+  linkError(el, invalid);
+  if (invalid && announce) {
+    const errorEl = $(el.dataset.error);
+    if (errorEl) {
+      const label = el.labels?.[0]?.textContent?.trim();
+      clearTimeout(announceTimer);
+      errorAnnouncer.textContent = "";
+      announceTimer = setTimeout(() => {
+        errorAnnouncer.textContent = `${label ? `${label}: ` : ""}${errorEl.textContent.trim()}`;
+      }, 400);
+    }
+  }
+}
+
+function attachLightDismissFallback(dialog) {
+  if ("closedBy" in HTMLDialogElement.prototype || !dialog) return;
+  dialog.addEventListener("click", event => {
+    if (event.target !== dialog) return;
+    const rect = dialog.getBoundingClientRect();
+    const inside =
+      rect.top <= event.clientY &&
+      event.clientY <= rect.top + rect.height &&
+      rect.left <= event.clientX &&
+      event.clientX <= rect.left + rect.width;
+    if (!inside) dialog.close();
+  });
+}
 
 async function api(url, options = {}) {
   const mutating = options.method && !["GET", "HEAD"].includes(options.method);
@@ -64,9 +121,10 @@ function updateDirty() {
 }
 function setBusy(value) {
   busy = value;
-  document.querySelectorAll("#knobs-form input, #knobs-form button, #panel-world input, #panel-world select, #panel-world button, #snapshot-form input, #snapshot-form button, #btn-rojo-toggle, #btn-rojo-build, .snapshot-item button").forEach(el => { el.disabled = value || agentWorking; });
+  document.querySelectorAll("#knobs-form input, #knobs-form button, #panel-world input, #panel-world select, #panel-world button, #panel-games input, #panel-games button, #snapshot-form input, #snapshot-form button, #btn-rojo-toggle, #btn-rojo-build, .snapshot-item button").forEach(el => { el.disabled = value || agentWorking; });
   $("knobs-form").setAttribute("aria-busy", String(value));
   if (currentConfig) updateDirty();
+  updateUndoButton();
 }
 async function runAction(action) {
   if (busy || agentWorking || !currentConfig) return;
@@ -85,7 +143,23 @@ function updateSlider(input) {
   input.style.setProperty("--range-fill", `${(Number(input.value) - Number(input.min)) / (Number(input.max) - Number(input.min)) * 100}%`);
   if (key === "clock") input.setAttribute("aria-valuetext", formatClock(input.value));
 }
+
+// Places newly added NPCs or Bounce Pads safely inside the current plaza bounds in neat rows
+function nextPlazaPosition(existingCount, kind) {
+  const hubSize = Number(currentConfig?.world?.hub?.size) || 84;
+  const maxCoord = Math.max(8, Math.floor(hubSize / 2) - 8);
+  const spacing = kind === "bounce" ? 11 : 7;
+  const cols = Math.max(2, Math.floor((maxCoord * 2) / spacing));
+  const col = existingCount % cols;
+  const row = Math.floor(existingCount / cols);
+  const x = Math.round(-maxCoord + 4 + col * spacing);
+  const baseZ = kind === "bounce" ? 16 : 12;
+  const z = Math.min(maxCoord, Math.max(-maxCoord, Math.round(baseZ + (kind === "bounce" ? -1 : 1) * row * spacing)));
+  return [Math.max(-maxCoord, Math.min(maxCoord, x)), kind === "bounce" ? 1.5 : 4, z];
+}
+
 function renderStatus(status) {
+  const wasRunning = currentStatus?.rojoRunning;
   currentStatus = status;
   const sync = $("pill-rojo");
   sync.textContent = status.rojoRunning ? "Live sync is running" : status.rojoInstalled ? "Live sync is off" : "Live sync needs setup";
@@ -94,7 +168,41 @@ function renderStatus(status) {
   $("pill-studio").textContent = status.studioInstalled ? "Roblox Studio is installed" : "Roblox Studio not found";
   $("pill-studio").className = `pill ${status.studioInstalled ? "pill-ok" : "pill-warn"}`;
   $("pill-saves").textContent = `${status.snapshotCount} recent saved ${status.snapshotCount === 1 ? "version" : "versions"}`;
+
+  // Update setup dialog checklist pills too
+  $("setup-pill-studio").textContent = status.studioInstalled ? "Roblox Studio found" : "Roblox Studio not detected yet";
+  $("setup-pill-studio").className = `pill ${status.studioInstalled ? "pill-ok" : "pill-warn"}`;
+  $("setup-pill-rojo").textContent = status.rojoInstalled ? `Live sync tools ready (${status.rojoVersion || "Rojo"})` : "Live sync tools not installed yet";
+  $("setup-pill-rojo").className = `pill ${status.rojoInstalled ? "pill-ok" : "pill-warn"}`;
+  $("setup-pill-rbxl").textContent = status.rbxlExists ? "roblox-party.rbxl is ready to open" : "Studio file not built yet";
+  $("setup-pill-rbxl").className = `pill ${status.rbxlExists ? "pill-ok" : "pill-warn"}`;
+
+  // Live Rojo sync activity log
+  const logs = status.rojoLogs || [];
+  $("rojo-logs-box").hidden = logs.length === 0;
+  if (logs.length) {
+    $("rojo-logs-output").textContent = logs.join("\n");
+  }
+  if (wasRunning && !status.rojoRunning) {
+    showNotice("Live sync stopped. Check Sync activity log if you didn’t stop it yourself.", { isError: true });
+  }
+  scheduleStatusPoll();
 }
+
+function scheduleStatusPoll() {
+  clearTimeout(statusPollTimer);
+  if (document.hidden) return;
+  const delay = currentStatus?.rojoRunning ? 5000 : 20000;
+  statusPollTimer = setTimeout(async () => {
+    try {
+      renderStatus(await api("/api/status"));
+    } catch {
+      // Quietly retry on next interval
+      scheduleStatusPoll();
+    }
+  }, delay);
+}
+
 function renderSummary() {
   $("header-title").textContent = currentConfig.game.title;
   $("world-theme-label").textContent = `${THEMES.find(t => t.id === currentConfig.game.theme)?.label || currentConfig.game.theme} palette`;
@@ -143,7 +251,7 @@ function renderKnobs(config) {
     label.append(input, span); return label;
   }));
   document.querySelectorAll('input[type="range"]').forEach(updateSlider);
-  $("knobs-form").querySelectorAll("input").forEach(el => { el.classList.remove("user-invalid-fallback"); el.setAttribute("aria-invalid", "false"); });
+  $("knobs-form").querySelectorAll("input").forEach(el => { el.classList.remove("user-invalid-fallback"); el.setAttribute("aria-invalid", "false"); linkError(el, false); });
   formBaseline = formSignature(); updateDirty();
 }
 function readKnobs() {
@@ -166,7 +274,30 @@ function readKnobs() {
   next.minigames.rotation = [...document.querySelectorAll('#minigame-list input:checked')].map(el => el.value);
   return next;
 }
-function renderItems(containerId, items, describe, remove) {
+
+function resetNpcEdit() {
+  editingNpcId = null;
+  $("npc-form-heading").textContent = "Create a character";
+  $("npc-submit-btn").textContent = "+ Add character & save";
+  $("npc-cancel-edit").hidden = true;
+  $("add-npc-form").reset();
+}
+function resetBounceEdit() {
+  editingBounceId = null;
+  $("bounce-form-heading").textContent = "Create a bounce pad";
+  $("bounce-submit-btn").textContent = "+ Add bounce pad & save";
+  $("bounce-cancel-edit").hidden = true;
+  $("add-bounce-form").reset();
+}
+function resetShopEdit() {
+  editingShopId = null;
+  $("shop-form-heading").textContent = "Create a shop reward";
+  $("shop-submit-btn").textContent = "+ Add reward & save";
+  $("shop-cancel-edit").hidden = true;
+  $("add-shop-form").reset();
+}
+
+function renderItems(containerId, items, describe, { onEdit, onRemove }) {
   const container = $(containerId);
   container.replaceChildren();
   if (!items.length) {
@@ -180,20 +311,158 @@ function renderItems(containerId, items, describe, remove) {
     const title = document.createElement("div"); title.className = "item-title"; title.textContent = item.name || item.id;
     const sub = document.createElement("div"); sub.className = "item-sub"; sub.textContent = describe(item);
     text.append(title, sub); meta.append(color, text);
-    const button = document.createElement("button"); button.type = "button"; button.className = "btn btn-danger btn-sm"; button.textContent = "Remove"; button.setAttribute("aria-label", `Remove ${item.name || item.id}`);
-    button.addEventListener("click", () => runAction(async () => {
-      const next = structuredClone(currentConfig); remove(next, item.id);
+
+    const actions = document.createElement("div"); actions.className = "item-actions";
+    const editBtn = document.createElement("button"); editBtn.type = "button"; editBtn.className = "btn btn-secondary btn-sm"; editBtn.textContent = "Edit"; editBtn.setAttribute("aria-label", `Edit ${item.name || item.id}`);
+    editBtn.addEventListener("click", () => onEdit(item));
+
+    const removeBtn = document.createElement("button"); removeBtn.type = "button"; removeBtn.className = "btn btn-danger btn-sm"; removeBtn.textContent = "Remove"; removeBtn.setAttribute("aria-label", `Remove ${item.name || item.id}`);
+    removeBtn.addEventListener("click", () => runAction(async () => {
+      const next = structuredClone(currentConfig); onRemove(next, item.id);
       await saveConfig(next, `Removed ${item.name || item.id}`);
     }));
-    row.append(meta, button); container.append(row);
+    actions.append(editBtn, removeBtn);
+    row.append(meta, actions); container.append(row);
   }
 }
 function renderWorldAndShop() {
-  renderItems("npc-list", currentConfig.world.npcs || [], npc => npc.lines?.[0] || "", (next, id) => { next.world.npcs = next.world.npcs.filter(item => item.id !== id); });
-  renderItems("bounce-list", currentConfig.world.bouncePads || [], pad => `Bounce power ${pad.power}`, (next, id) => { next.world.bouncePads = next.world.bouncePads.filter(item => item.id !== id); });
-  renderItems("shop-list", currentConfig.shop, item => `${({ pet: "Companion", trail: "Trail", speed: "Speed boost", jump: "Jump boost" })[item.type] || item.type} · ${item.price} ${currentConfig.currency.name}`, (next, id) => { next.shop = next.shop.filter(item => item.id !== id); });
+  renderItems("npc-list", currentConfig.world.npcs || [], npc => npc.lines?.[0] || "", {
+    onEdit(npc) {
+      editingNpcId = npc.id;
+      $("npc-form-heading").textContent = `Edit ${npc.name}`;
+      $("npc-submit-btn").textContent = "Save character";
+      $("npc-cancel-edit").hidden = false;
+      $("npc-name").value = npc.name || "";
+      $("npc-color").value = npc.shirtColor || "#AD98B7";
+      $("npc-line").value = npc.lines?.[0] || "";
+      $("npc-name").focus();
+    },
+    onRemove(next, id) {
+      if (editingNpcId === id) resetNpcEdit();
+      next.world.npcs = next.world.npcs.filter(item => item.id !== id);
+    },
+  });
+  renderItems("bounce-list", currentConfig.world.bouncePads || [], pad => `Bounce power ${pad.power}`, {
+    onEdit(pad) {
+      editingBounceId = pad.id;
+      $("bounce-form-heading").textContent = `Edit ${pad.name || pad.id}`;
+      $("bounce-submit-btn").textContent = "Save bounce pad";
+      $("bounce-cancel-edit").hidden = false;
+      $("bounce-name").value = pad.name || "";
+      $("bounce-power").value = pad.power ?? 115;
+      $("bounce-color").value = pad.color || "#9CB5AD";
+      $("bounce-name").focus();
+    },
+    onRemove(next, id) {
+      if (editingBounceId === id) resetBounceEdit();
+      next.world.bouncePads = next.world.bouncePads.filter(item => item.id !== id);
+    },
+  });
+  renderItems("shop-list", currentConfig.shop, item => `${({ pet: "Companion", trail: "Trail", speed: "Speed boost", jump: "Jump boost" })[item.type] || item.type} · ${item.price} ${currentConfig.currency.name}`, {
+    onEdit(item) {
+      editingShopId = item.id;
+      $("shop-form-heading").textContent = `Edit ${item.name}`;
+      $("shop-submit-btn").textContent = "Save reward";
+      $("shop-cancel-edit").hidden = false;
+      $("shop-name").value = item.name || "";
+      $("shop-type").value = item.type || "pet";
+      $("shop-price").value = item.price ?? 25;
+      $("shop-color").value = item.color || "#D4C2A0";
+      $("shop-desc").value = item.description || "";
+      $("shop-name").focus();
+    },
+    onRemove(next, id) {
+      if (editingShopId === id) resetShopEdit();
+      next.shop = next.shop.filter(item => item.id !== id);
+    },
+  });
 }
+
+function renderGames() {
+  const list = $("games-list");
+  list.replaceChildren();
+  const { activeId, games, templates } = currentGames;
+
+  for (const game of games) {
+    const row = document.createElement("div"); row.className = "item-row";
+    const meta = document.createElement("div"); meta.className = "item-meta";
+    const themeInfo = THEMES.find(t => t.id === game.theme);
+    const swatch = document.createElement("span"); swatch.className = "swatch"; swatch.style.setProperty("--swatch-color", themeInfo?.swatches?.[0] || "#c4acd2"); swatch.setAttribute("aria-hidden", "true");
+    const text = document.createElement("div");
+    const title = document.createElement("div"); title.className = "item-title"; title.textContent = game.name;
+    const sub = document.createElement("div"); sub.className = "item-sub";
+    sub.textContent = `${themeInfo?.label || game.theme} palette${game.updatedAt ? ` · Updated ${new Date(game.updatedAt).toLocaleDateString()}` : ""}`;
+    text.append(title, sub); meta.append(swatch, text);
+
+    const actions = document.createElement("div"); actions.className = "item-actions";
+    if (game.id === activeId) {
+      const badge = document.createElement("span"); badge.className = "game-active-badge"; badge.textContent = "Active";
+      actions.append(badge);
+    } else {
+      const openBtn = document.createElement("button"); openBtn.type = "button"; openBtn.className = "btn btn-primary btn-sm"; openBtn.textContent = "Open";
+      openBtn.addEventListener("click", () => {
+        if (dirty) { showNotice("Save or discard your unsaved settings in Your world before switching games.", { isError: true }); activateTab("knobs"); return; }
+        runAction(async () => {
+          const res = await api(`/api/games/${game.id}/activate`, { method: "POST", body: "{}" });
+          currentGames = { ...currentGames, activeId: res.activeId, games: res.games };
+          currentConfig = res.config;
+          resetNpcEdit(); resetBounceEdit(); resetShopEdit();
+          renderGames(); renderSummary(); renderKnobs(currentConfig); renderWorldAndShop();
+          await refreshMetadata();
+          showNotice(`Switched to “${game.name}”. Press Stop and Play in Roblox Studio to try it!`);
+        });
+      });
+      actions.append(openBtn);
+    }
+
+    const renameBtn = document.createElement("button"); renameBtn.type = "button"; renameBtn.className = "btn btn-secondary btn-sm"; renameBtn.textContent = "Rename";
+    renameBtn.addEventListener("click", () => {
+      pendingRenameGameId = game.id;
+      $("rename-game-input").value = game.name;
+      $("rename-game-input").setAttribute("aria-invalid", "false");
+      $("rename-game-input").classList.remove("user-invalid-fallback");
+      linkError($("rename-game-input"), false);
+      $("rename-game-dialog").showModal();
+    });
+    actions.append(renameBtn);
+
+    if (games.length > 1) {
+      const delBtn = document.createElement("button"); delBtn.type = "button"; delBtn.className = "btn btn-danger btn-sm"; delBtn.textContent = "Delete";
+      delBtn.addEventListener("click", () => {
+        pendingDeleteGameId = game.id;
+        $("delete-game-desc").textContent = `Remove “${game.name}” from your game library?`;
+        $("delete-game-dialog").showModal();
+      });
+      actions.append(delBtn);
+    }
+
+    row.append(meta, actions);
+    list.append(row);
+  }
+
+  const grid = $("template-grid");
+  if (templates.length && grid.children.length === 0) {
+    grid.replaceChildren(...templates.map((tpl, idx) => {
+      const label = document.createElement("label"); label.className = "template-card";
+      const radio = document.createElement("input"); radio.type = "radio"; radio.name = "gameTemplate"; radio.value = tpl.id; radio.checked = idx === 0; radio.className = "theme-radio";
+      const badge = document.createElement("span"); badge.className = "template-badge"; badge.textContent = tpl.badge;
+      const name = document.createElement("strong"); name.textContent = tpl.name;
+      const desc = document.createElement("small"); desc.textContent = tpl.tagline;
+      label.append(radio, badge, name, desc);
+      return label;
+    }));
+  }
+}
+
+let lastSnapshotCount = 0;
+function updateUndoButton() {
+  const undoBtn = $("btn-undo-last");
+  if (undoBtn) undoBtn.disabled = busy || agentWorking || lastSnapshotCount < 2;
+}
+
 function renderSnapshots(snapshots) {
+  lastSnapshotCount = snapshots.length;
+  updateUndoButton();
   const list = $("snapshot-list"); list.replaceChildren();
   if (!snapshots.length) { const li = document.createElement("li"); li.className = "snapshot-item"; li.textContent = "Your story starts here. Save your first checkpoint above."; list.append(li); }
   snapshots.forEach((snap, index) => {
@@ -232,12 +501,14 @@ function renderSparks() {
   }
 }
 async function refreshMetadata() {
-  const [status, data] = await Promise.all([api("/api/status"), api("/api/snapshots")]);
-  renderStatus(status); renderSnapshots(data.snapshots);
+  const [status, data, gamesData] = await Promise.all([api("/api/status"), api("/api/snapshots"), api("/api/games")]);
+  currentGames = gamesData;
+  renderStatus(status); renderSnapshots(data.snapshots); renderGames();
 }
 async function refreshAll() {
-  const [status, cfg, snaps] = await Promise.all([api("/api/status"), api("/api/config"), api("/api/snapshots")]);
-  currentConfig = cfg.config; renderStatus(status); renderSummary(); renderKnobs(currentConfig); renderWorldAndShop(); renderSnapshots(snaps.snapshots);
+  const [status, cfg, snaps, gamesData] = await Promise.all([api("/api/status"), api("/api/config"), api("/api/snapshots"), api("/api/games")]);
+  currentConfig = cfg.config; currentGames = gamesData;
+  renderStatus(status); renderSummary(); renderKnobs(currentConfig); renderWorldAndShop(); renderSnapshots(snaps.snapshots); renderGames();
 }
 async function saveConfig(next, label, { resetKnobs = false } = {}) {
   const data = await api("/api/config", { method: "PUT", body: JSON.stringify({ config: next, saveLabel: label }) });
@@ -251,6 +522,29 @@ async function saveConfig(next, label, { resetKnobs = false } = {}) {
     : "Saved on this computer. Start live sync and connect Rojo in Studio when you’re ready to play.";
   showNotice(savedMessage + (metadataFailed ? " Connection status couldn’t refresh." : ""));
 }
+
+async function pollSetupStatus() {
+  clearTimeout(setupPollTimer);
+  try {
+    const data = await api("/api/setup/status");
+    const logEl = $("setup-log-output");
+    if (data.logs?.length) {
+      logEl.hidden = false;
+      logEl.textContent = data.logs.join("\n");
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+    $("btn-run-setup").disabled = data.running;
+    $("btn-run-setup").textContent = data.running ? "Installing Roblox tools…" : "Install Roblox tools & build game";
+    if (data.running) {
+      setupPollTimer = setTimeout(pollSetupStatus, 1000);
+    } else if (data.finishedAt) {
+      await refreshMetadata();
+    }
+  } catch {
+    $("btn-run-setup").disabled = false;
+  }
+}
+
 function activateTab(key, focus = false) {
   companion?.stopVoice();
   if (!SECTIONS[key]) key = "knobs";
@@ -285,15 +579,14 @@ function initTabs() {
 function validateForm(form) {
   form.querySelectorAll("input[required][type='text']").forEach(input => { input.value = input.value.trim(); });
   const valid = form.checkValidity();
-  form.querySelectorAll("input, select").forEach(el => {
+  let firstInvalid = null;
+  form.querySelectorAll("input, select, textarea").forEach(el => {
     const invalid = !el.validity.valid;
+    if (invalid && !firstInvalid) firstInvalid = el;
     el.classList.toggle("user-invalid-fallback", invalid); el.setAttribute("aria-invalid", String(invalid));
-    if (el.dataset.error) {
-      if (invalid) el.setAttribute("aria-describedby", el.dataset.error);
-      else el.removeAttribute("aria-describedby");
-    }
+    linkError(el, invalid);
   });
-  if (!valid) form.reportValidity();
+  if (!valid && firstInvalid) firstInvalid.focus();
   return valid;
 }
 function wireForm(id, action) {
@@ -304,11 +597,22 @@ function wireForm(id, action) {
   });
 }
 function initForms() {
+  // Initialize aria-invalid="false" on all fields so AT doesn't announce premature invalid states
+  document.querySelectorAll("input, select, textarea").forEach(el => {
+    if (!el.hasAttribute("aria-invalid")) el.setAttribute("aria-invalid", "false");
+  });
+  document.addEventListener("blur", event => syncFieldAria(event.target, true), true);
+  document.addEventListener("change", event => syncFieldAria(event.target, true), true);
+
   $("knobs-form").addEventListener("input", event => { if (event.target.type === "range") updateSlider(event.target); updateDirty(); });
   $("knobs-form").addEventListener("change", updateDirty);
   document.addEventListener("input", event => {
     const input = event.target;
-    if (input.matches("input") && input.validity.valid) { input.classList.remove("user-invalid-fallback"); input.setAttribute("aria-invalid", "false"); if (input.dataset.error) input.removeAttribute("aria-describedby"); }
+    if (input.matches("input, textarea") && input.validity.valid) {
+      input.classList.remove("user-invalid-fallback");
+      input.setAttribute("aria-invalid", "false");
+      linkError(input, false);
+    }
   });
   $("btn-discard").addEventListener("click", () => { renderKnobs(currentConfig); showNotice("Back to your saved world settings."); });
   wireForm("knobs-form", async () => {
@@ -316,27 +620,120 @@ function initForms() {
     if (next.minigames.enabled && !next.minigames.rotation.length) { showNotice("Choose at least one minigame, or turn automatic minigames off.", { isError: true }); $("minigame-list").querySelector("input")?.focus(); return; }
     await saveConfig(next, "Updated world settings", { resetKnobs: true });
   });
-  wireForm("add-npc-form", async form => {
+
+  $("npc-cancel-edit").addEventListener("click", resetNpcEdit);
+  wireForm("add-npc-form", async () => {
     const next = structuredClone(currentConfig);
     next.world.npcs ||= [];
     const name = $("npc-name").value.trim();
-    next.world.npcs.push({ id: `npc-${crypto.randomUUID()}`, name, position: [12 + next.world.npcs.length * 6, 4, 14], shirtColor: $("npc-color").value, accentColor: "#D4C2A0", lines: [$("npc-line").value.trim()] });
-    await saveConfig(next, `Added character ${name}`); form.reset();
+    const shirtColor = $("npc-color").value;
+    const line = $("npc-line").value.trim();
+    if (editingNpcId) {
+      const existing = next.world.npcs.find(n => n.id === editingNpcId);
+      if (existing) {
+        existing.name = name;
+        existing.shirtColor = shirtColor;
+        existing.lines = [line, ...(existing.lines?.slice(1) || [])];
+      }
+      await saveConfig(next, `Updated character ${name}`);
+      resetNpcEdit();
+    } else {
+      next.world.npcs.push({ id: `npc-${crypto.randomUUID()}`, name, position: nextPlazaPosition(next.world.npcs.length, "npc"), shirtColor, accentColor: "#D4C2A0", lines: [line] });
+      await saveConfig(next, `Added character ${name}`);
+      resetNpcEdit();
+    }
   });
-  wireForm("add-bounce-form", async form => {
+
+  $("bounce-cancel-edit").addEventListener("click", resetBounceEdit);
+  wireForm("add-bounce-form", async () => {
     const next = structuredClone(currentConfig); next.world.bouncePads ||= [];
     const name = $("bounce-name").value.trim();
-    next.world.bouncePads.push({ id: `bounce-${crypto.randomUUID()}`, name, position: [-24 + next.world.bouncePads.length * 10, 1.5, 16], size: [8, 1.5, 8], color: $("bounce-color").value, power: Number($("bounce-power").value) });
-    await saveConfig(next, `Added bounce pad ${name}`); form.reset();
+    const color = $("bounce-color").value;
+    const power = Number($("bounce-power").value);
+    if (editingBounceId) {
+      const existing = next.world.bouncePads.find(p => p.id === editingBounceId);
+      if (existing) { existing.name = name; existing.color = color; existing.power = power; }
+      await saveConfig(next, `Updated bounce pad ${name}`);
+      resetBounceEdit();
+    } else {
+      next.world.bouncePads.push({ id: `bounce-${crypto.randomUUID()}`, name, position: nextPlazaPosition(next.world.bouncePads.length, "bounce"), size: [8, 1.5, 8], color, power });
+      await saveConfig(next, `Added bounce pad ${name}`);
+      resetBounceEdit();
+    }
   });
-  wireForm("add-shop-form", async form => {
+
+  $("shop-cancel-edit").addEventListener("click", resetShopEdit);
+  wireForm("add-shop-form", async () => {
     const next = structuredClone(currentConfig); const type = $("shop-type").value; const name = $("shop-name").value.trim();
-    const item = { id: `${type}-${crypto.randomUUID()}`, name, type, price: Number($("shop-price").value), color: $("shop-color").value, description: $("shop-desc").value.trim() || `A ${type} for your adventures.` };
-    if (type === "speed") item.bonus = 14;
-    if (type === "jump") item.bonus = 24;
-    if (type === "pet") item.shape = "ball";
-    next.shop.push(item); await saveConfig(next, `Added shop reward ${name}`); form.reset();
+    const price = Number($("shop-price").value);
+    const color = $("shop-color").value;
+    const description = $("shop-desc").value.trim() || `A ${type} for your adventures.`;
+    if (editingShopId) {
+      const existing = next.shop.find(i => i.id === editingShopId);
+      if (existing) {
+        existing.name = name; existing.type = type; existing.price = price; existing.color = color; existing.description = description;
+        if (type === "speed" && !existing.bonus) existing.bonus = 14;
+        if (type === "jump" && !existing.bonus) existing.bonus = 24;
+        if (type === "pet" && !existing.shape) existing.shape = "ball";
+      }
+      await saveConfig(next, `Updated shop reward ${name}`);
+      resetShopEdit();
+    } else {
+      const item = { id: `${type}-${crypto.randomUUID()}`, name, type, price, color, description };
+      if (type === "speed") item.bonus = 14;
+      if (type === "jump") item.bonus = 24;
+      if (type === "pet") item.shape = "ball";
+      next.shop.push(item); await saveConfig(next, `Added shop reward ${name}`);
+      resetShopEdit();
+    }
   });
+
+  wireForm("create-game-form", async form => {
+    if (dirty) { showNotice("Save or discard your unsaved settings in Your world before creating a new game.", { isError: true }); activateTab("knobs"); return; }
+    const title = $("new-game-title").value.trim();
+    const template = document.querySelector('input[name="gameTemplate"]:checked')?.value || "party-plaza";
+    const res = await api("/api/games", { method: "POST", body: JSON.stringify({ title, template }) });
+    currentGames = { ...currentGames, activeId: res.activeId, games: res.games };
+    currentConfig = res.config;
+    form.reset();
+    resetNpcEdit(); resetBounceEdit(); resetShopEdit();
+    renderGames(); renderSummary(); renderKnobs(currentConfig); renderWorldAndShop();
+    await refreshMetadata();
+    showNotice(`Created “${title}”! Switch to Your world to tweak it, or press Stop & Play in Roblox Studio.`);
+  });
+
+  $("rename-game-form").addEventListener("submit", event => {
+    event.preventDefault();
+    if (!pendingRenameGameId || !validateForm(event.target)) return;
+    const targetId = pendingRenameGameId;
+    const title = $("rename-game-input").value.trim();
+    $("rename-game-dialog").close();
+    pendingRenameGameId = null;
+    runAction(async () => {
+      const res = await api(`/api/games/${targetId}`, { method: "PUT", body: JSON.stringify({ title }) });
+      currentGames = { ...currentGames, activeId: res.activeId, games: res.games };
+      currentConfig = res.config;
+      renderGames(); renderSummary(); if (!dirty) renderKnobs(currentConfig);
+      await refreshMetadata();
+      showNotice(`Renamed game to “${title}”.`);
+    });
+  });
+  $("cancel-rename-game").addEventListener("click", () => { pendingRenameGameId = null; $("rename-game-dialog").close(); });
+
+  $("delete-game-dialog").addEventListener("close", () => {
+    const confirmed = $("delete-game-dialog").returnValue === "confirm"; $("delete-game-dialog").returnValue = "";
+    const targetId = pendingDeleteGameId; pendingDeleteGameId = null;
+    if (!confirmed || !targetId) return;
+    runAction(async () => {
+      const res = await api(`/api/games/${targetId}`, { method: "DELETE", body: "{}" });
+      currentGames = { ...currentGames, activeId: res.activeId, games: res.games };
+      currentConfig = res.config;
+      renderGames(); renderSummary(); renderKnobs(currentConfig); renderWorldAndShop();
+      await refreshMetadata();
+      showNotice("Removed that game from your library.");
+    });
+  });
+
   wireForm("snapshot-form", async form => {
     if (dirty) { showNotice("Save or discard your world settings before making a checkpoint. Your draft is still waiting in Your world.", { isError: true }); return; }
     const label = $("snapshot-label").value.trim();
@@ -344,11 +741,35 @@ function initForms() {
     showNotice(`Saved checkpoint “${label}”.`);
     try { await refreshMetadata(); } catch { showNotice(`Saved checkpoint “${label}”. Reload to refresh the version list.`); }
   });
+
+  $("btn-undo-last").addEventListener("click", () => {
+    if (dirty) { showNotice("Save or discard your unsaved settings in Your world before undoing.", { isError: true }); return; }
+    runAction(async () => {
+      const res = await api("/api/snapshots/undo", { method: "POST", body: "{}" });
+      currentConfig = res.config; renderKnobs(currentConfig); renderWorldAndShop(); renderSummary();
+      showNotice(`Undid last change — back to “${res.result.targetLabel}”.`);
+      await refreshMetadata();
+    });
+  });
+
+  $("btn-run-setup").addEventListener("click", async () => {
+    $("btn-run-setup").disabled = true;
+    $("setup-log-output").hidden = false;
+    $("setup-log-output").textContent = "Starting guided setup…";
+    try {
+      await api("/api/setup/run", { method: "POST", body: JSON.stringify({ installRokit: true }) });
+      pollSetupStatus();
+    } catch (error) {
+      $("setup-log-output").textContent = error.message;
+      $("btn-run-setup").disabled = false;
+    }
+  });
+
   $("toggle-peek").addEventListener("change", event => document.body.classList.toggle("show-peek", event.target.checked));
-  $("btn-setup-guide").addEventListener("click", () => $("setup-dialog").showModal());
-  document.querySelectorAll('[data-open-guide]').forEach(button => button.addEventListener("click", () => $("setup-dialog").showModal()));
+  $("btn-setup-guide").addEventListener("click", () => { $("setup-dialog").showModal(); pollSetupStatus(); });
+  document.querySelectorAll('[data-open-guide]').forEach(button => button.addEventListener("click", () => { $("setup-dialog").showModal(); pollSetupStatus(); }));
   $("btn-rojo-toggle").addEventListener("click", () => {
-    if (!currentStatus?.rojoInstalled) { $("setup-dialog").showModal(); return; }
+    if (!currentStatus?.rojoInstalled) { $("setup-dialog").showModal(); pollSetupStatus(); return; }
     runAction(async () => {
       await api(currentStatus.rojoRunning ? "/api/rojo/stop" : "/api/rojo/start", { method: "POST" });
       renderStatus(await api("/api/status"));
@@ -357,8 +778,9 @@ function initForms() {
   });
   $("btn-rojo-build").addEventListener("click", () => runAction(async () => {
     if (dirty) { showNotice("Save your world changes before building a Studio file.", { isError: true }); return; }
-    if (!currentStatus?.rojoInstalled) { $("setup-dialog").showModal(); return; }
+    if (!currentStatus?.rojoInstalled) { $("setup-dialog").showModal(); pollSetupStatus(); return; }
     const result = await api("/api/rojo/build", { method: "POST" }); showNotice(result.message);
+    await refreshMetadata();
   }));
   $("restore-dialog").addEventListener("close", () => {
     const confirmed = $("restore-dialog").returnValue === "confirm"; $("restore-dialog").returnValue = "";
@@ -371,12 +793,17 @@ function initForms() {
       try { await refreshMetadata(); } catch { showNotice("Your saved version is restored. Reload to refresh the version list."); }
     });
   });
-  if (!("closedBy" in HTMLDialogElement.prototype)) {
-    const dialog = $("setup-dialog"); let outside = false;
-    const isOutside = event => { const r = dialog.getBoundingClientRect(); return event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom; };
-    dialog.addEventListener("pointerdown", event => { outside = isOutside(event); });
-    dialog.addEventListener("pointerup", event => { if (outside && isOutside(event)) dialog.close(); outside = false; });
+
+  // Safari light-dismiss fallback for all closedby="any" dialogs
+  for (const dialogId of ["setup-dialog", "rename-game-dialog", "delete-game-dialog"]) {
+    attachLightDismissFallback($(dialogId));
   }
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && currentConfig) {
+      api("/api/status").then(renderStatus).catch(() => {});
+    }
+  });
   window.addEventListener("beforeunload", event => { if (dirty) { event.preventDefault(); event.returnValue = ""; } });
 }
 initTabs(); initForms(); renderSparks(); setBusy(true);

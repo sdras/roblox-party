@@ -130,11 +130,23 @@ export function validateGameConfig(config) {
       if (item.motion !== undefined && !VALID_MOTIONS.includes(item.motion)) {
         errors.push(`world.platforms[${i}].motion must be one of: ${VALID_MOTIONS.join(", ")}.`);
       }
+      if (item.moveOffset !== undefined && !isVec3(item.moveOffset)) {
+        errors.push(`world.platforms[${i}].moveOffset must be [x, y, z] numbers.`);
+      }
+      if (item.moveSpeed !== undefined && !isNumberInRange(item.moveSpeed, 0.1, 20)) {
+        errors.push(`world.platforms[${i}].moveSpeed must be between 0.1 and 20.`);
+      }
+      if (item.spinSpeed !== undefined && !isNumberInRange(item.spinSpeed, -20, 20)) {
+        errors.push(`world.platforms[${i}].spinSpeed must be between -20 and 20.`);
+      }
     });
 
     checkListIds(config.world.bouncePads, "bouncePads", (item, i) => {
       if (!isNumberInRange(item.power, 20, 260)) {
         errors.push(`world.bouncePads[${i}].power must be between 20 and 260.`);
+      }
+      if (item.size !== undefined && !isVec3(item.size)) {
+        errors.push(`world.bouncePads[${i}].size must be [x, y, z] numbers.`);
       }
     });
 
@@ -142,11 +154,20 @@ export function validateGameConfig(config) {
       if (!isNumberInRange(item.boostSpeed, 16, 120)) {
         errors.push(`world.speedPads[${i}].boostSpeed must be between 16 and 120.`);
       }
+      if (item.duration !== undefined && !isNumberInRange(item.duration, 0.5, 60)) {
+        errors.push(`world.speedPads[${i}].duration must be between 0.5 and 60.`);
+      }
+      if (item.size !== undefined && !isVec3(item.size)) {
+        errors.push(`world.speedPads[${i}].size must be [x, y, z] numbers.`);
+      }
     });
 
     checkListIds(config.world.collectibles, "collectibles", (item, i) => {
       if (!isNumberInRange(item.value, 1, 1000)) {
         errors.push(`world.collectibles[${i}].value must be between 1 and 1000.`);
+      }
+      if (item.respawnSeconds !== undefined && !isNumberInRange(item.respawnSeconds, 0.5, 300)) {
+        errors.push(`world.collectibles[${i}].respawnSeconds must be between 0.5 and 300.`);
       }
     });
 
@@ -166,8 +187,12 @@ export function validateGameConfig(config) {
       if (typeof item.name !== "string" || item.name.trim().length === 0) {
         errors.push(`world.npcs[${i}].name must be a non-empty name.`);
       }
-      if (!Array.isArray(item.lines) || item.lines.length === 0) {
-        errors.push(`world.npcs[${i}].lines must have at least one line of dialog.`);
+      if (
+        !Array.isArray(item.lines) ||
+        item.lines.length === 0 ||
+        item.lines.some((line) => typeof line !== "string" || line.trim().length === 0)
+      ) {
+        errors.push(`world.npcs[${i}].lines must contain at least one non-empty line of dialog.`);
       }
       if (item.shirtColor !== undefined && !isHexColor(item.shirtColor)) {
         errors.push(`world.npcs[${i}].shirtColor must be a hex color.`);
@@ -210,6 +235,12 @@ export function validateGameConfig(config) {
       if (item.secondaryColor !== undefined && !isHexColor(item.secondaryColor)) {
         errors.push(`shop[${i}].secondaryColor must be a hex color.`);
       }
+      if (item.bonus !== undefined && !isNumberInRange(item.bonus, 1, 200)) {
+        errors.push(`shop[${i}].bonus must be between 1 and 200.`);
+      }
+      if (item.shape !== undefined && (typeof item.shape !== "string" || item.shape.trim().length === 0)) {
+        errors.push(`shop[${i}].shape must be a non-empty string.`);
+      }
     });
   }
 
@@ -228,6 +259,18 @@ export function validateGameConfig(config) {
     }
     if (!Array.isArray(config.minigames.rotation)) {
       errors.push("minigames.rotation must be a list of minigame names.");
+    }
+    if (
+      config.minigames.winReward !== undefined &&
+      !isNumberInRange(config.minigames.winReward, 0, 10000)
+    ) {
+      errors.push("minigames.winReward must be between 0 and 10000.");
+    }
+    if (
+      config.minigames.participationReward !== undefined &&
+      !isNumberInRange(config.minigames.participationReward, 0, 10000)
+    ) {
+      errors.push("minigames.participationReward must be between 0 and 10000.");
     }
   }
 

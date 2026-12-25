@@ -228,16 +228,16 @@ function WorldPrimitives.createNpc(spec: { [string]: any }, parent: Instance): M
 
 	WorldPrimitives.createPart({
 		name = "LeftLeg",
-		size = Vector3.new(1.1, 2.2, 1.2),
-		position = basePos + Vector3.new(-0.7, -2.5, 0),
+		size = Vector3.new(1.1, 1.6, 1.2),
+		position = basePos + Vector3.new(-0.7, -2.2, 0),
 		color = accentColor,
 		parent = model,
 	})
 
 	WorldPrimitives.createPart({
 		name = "RightLeg",
-		size = Vector3.new(1.1, 2.2, 1.2),
-		position = basePos + Vector3.new(0.7, -2.5, 0),
+		size = Vector3.new(1.1, 1.6, 1.2),
+		position = basePos + Vector3.new(0.7, -2.2, 0),
 		color = accentColor,
 		parent = model,
 	})

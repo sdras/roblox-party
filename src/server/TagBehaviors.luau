@@ -241,8 +241,14 @@ local function startMotionLoop()
 				local offset = inst:GetAttribute("MoveOffset")
 				local speed = tonumber(inst:GetAttribute("MoveSpeed")) or 1.5
 				if typeof(offset) == "Vector3" then
+					local prevPos = inst.Position
 					local alpha = math.sin(elapsed * speed)
-					inst.CFrame = originMap[inst] + (offset * alpha)
+					local nextCFrame = originMap[inst] + (offset * alpha)
+					inst.CFrame = nextCFrame
+					-- Transfer platform velocity so players standing on it ride smoothly
+					if dt > 0 then
+						inst.AssemblyLinearVelocity = (nextCFrame.Position - prevPos) / dt
+					end
 				end
 			end
 		end

@@ -11,6 +11,58 @@ export const AGENTS = [
   { id: "gemini", name: "Gemini CLI", command: "gemini", signIn: "gemini", url: "https://geminicli.com/docs/get-started/" },
 ];
 export const API_PROVIDERS = ["openai", "anthropic", "google", "compatible"];
+export const API_MODEL_PRESETS = {
+  openai: [
+    { id: "gpt-4.1", label: "GPT-4.1 (Recommended)" },
+    { id: "gpt-4.1-mini", label: "GPT-4.1 Mini (Faster & lower cost)" },
+    { id: "o4-mini", label: "o4-mini (Reasoning)" },
+  ],
+  anthropic: [
+    { id: "claude-sonnet-4-20250514", label: "Claude Sonnet 4 (Recommended)" },
+    { id: "claude-3-7-sonnet-latest", label: "Claude 3.7 Sonnet" },
+    { id: "claude-3-5-haiku-latest", label: "Claude 3.5 Haiku (Faster & lower cost)" },
+  ],
+  google: [
+    { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash (Recommended)" },
+    { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro (Complex worlds)" },
+  ],
+  compatible: [
+    { id: "llama3.1", label: "Local Llama 3.1 (Ollama example)" },
+  ],
+};
+
+export function parseJsonProposal(rawText) {
+  if (typeof rawText !== "string") {
+    throw new Error("The agent didn’t return a complete game change. Try asking for one smaller change.");
+  }
+  const trimmed = rawText.trim();
+  const candidates = [trimmed];
+
+  // Strip ```json ... ``` or ``` ... ``` markdown code fences if present
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenced && fenced[1]) {
+    candidates.push(fenced[1].trim());
+  }
+
+  // Fallback: extract outermost JSON object when a model adds brief conversational text
+  const firstBrace = trimmed.indexOf("{");
+  const lastBrace = trimmed.lastIndexOf("}");
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    candidates.push(trimmed.slice(firstBrace, lastBrace + 1));
+  }
+
+  for (const candidate of candidates) {
+    try {
+      const parsed = JSON.parse(candidate);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return parsed;
+      }
+    } catch {
+      // Try next candidate
+    }
+  }
+  throw new Error("The agent didn’t return a complete game change. Try asking for one smaller change.");
+}
 export function resolveExecutable(command, env = process.env) {
   const candidates = path.isAbsolute(command) ? [command] : (env.PATH || "").split(path.delimiter).flatMap(dir =>
     process.platform === "win32" ? [path.join(dir, command + ".exe"), path.join(dir, command + ".cmd")] : [path.join(dir, command)]);
@@ -135,7 +187,12 @@ export async function runApi(connection, instructions, files, signal, fetchImpl 
   } else if (connection.provider === "anthropic") {
     url = "https://api.anthropic.com/v1/messages";
     headers["x-api-key"] = connection.apiKey; headers["anthropic-version"] = "2023-06-01";
-    body = { model: connection.model, max_tokens: 16000, messages: [{ role: "user", content: context }] };
+    body = {
+      model: connection.model,
+      max_tokens: 16000,
+      system: "Respond with a single valid JSON object matching the requested schema. Do not wrap the JSON in markdown code fences or add extra commentary outside the JSON.",
+      messages: [{ role: "user", content: context }],
+    };
   } else if (connection.provider === "google") {
     url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(connection.model.replace(/^models\//, ""))}:generateContent`;
     headers["x-goog-api-key"] = connection.apiKey;
@@ -167,8 +224,7 @@ export async function runApi(connection, instructions, files, signal, fetchImpl 
     if (data.choices?.[0]?.finish_reason !== "stop") throw new Error("The API didn’t finish its response. Try a smaller change.");
     text = data.choices[0].message?.content;
   }
-  let proposal;
-  try { proposal = JSON.parse(text); } catch { throw new Error("The agent didn’t return a complete game change. Try asking for one smaller change."); }
+  const proposal = parseJsonProposal(text);
   if (!proposal || typeof proposal.summary !== "string" || !Array.isArray(proposal.files) || !Array.isArray(proposal.deleteFiles)) throw new Error("The agent’s response is missing the game files. Nothing was changed.");
   return proposal;
 }

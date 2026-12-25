@@ -79,11 +79,11 @@ currencyLabel.TextSize = 18
 currencyLabel.TextXAlignment = Enum.TextXAlignment.Right
 currencyLabel.Parent = topBar
 
--- Top-right Shop Button
+-- Bottom-right Shop Button (avoids overlapping Roblox's top-right PlayerList)
 local shopButton = Instance.new("TextButton")
 shopButton.Name = "ShopButton"
-shopButton.Size = UDim2.new(0, 132, 0, 48)
-shopButton.Position = UDim2.new(1, -148, 0, 16)
+shopButton.Size = UDim2.new(0, 136, 0, 50)
+shopButton.Position = UDim2.new(1, -152, 1, -68)
 shopButton.BackgroundColor3 = accentColor
 shopButton.Text = "🛍️ Shop"
 shopButton.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -93,11 +93,11 @@ shopButton.Parent = screenGui
 addCorner(shopButton, 14)
 addStroke(shopButton, Color3.fromRGB(255, 255, 255), 2)
 
--- Top-center Minigame Banner
+-- Top-center Minigame Banner (positioned below TopBar so it never overlaps on narrow Studio viewports)
 local banner = Instance.new("TextLabel")
 banner.Name = "MinigameBanner"
-banner.Size = UDim2.new(0, 460, 0, 44)
-banner.Position = UDim2.new(0.5, -230, 0, 16)
+banner.Size = UDim2.new(0, 440, 0, 44)
+banner.Position = UDim2.new(0.5, -220, 0, 76)
 banner.BackgroundColor3 = Color3.fromRGB(36, 26, 66)
 banner.BackgroundTransparency = 0.1
 banner.Text = "🎉 Have fun exploring!"

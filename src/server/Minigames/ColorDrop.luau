@@ -42,10 +42,14 @@ end
 function ColorDrop.run(ctx: { [string]: any })
 	local folder: Folder = ctx.arenaFolder
 	local tiles: { { part: Part, colorName: string } } = {}
+	local hubSize = (ctx.config and ctx.config.world and ctx.config.world.hub and tonumber(ctx.config.world.hub.size)) or 84
+	local roundSeconds = tonumber(ctx.roundSeconds) or 25
+	local waves = math.clamp(math.floor((roundSeconds - 4) / 6.5), 2, 5)
 
+	local maxSpan = math.min(42, math.max(20, hubSize - 10))
+	local spacing = maxSpan / 4
+	local tileSize = spacing - 0.6
 	local origin = Vector3.new(0, 2.6, 0)
-	local tileSize = 10
-	local spacing = 10.6
 
 	for row = 1, 4 do
 		for col = 1, 4 do
@@ -67,12 +71,13 @@ function ColorDrop.run(ctx: { [string]: any })
 	ctx.broadcastBanner("🎨 COLOR DROP! Step onto the glowing party tiles!")
 	task.wait(4)
 
-	for wave = 1, 3 do
+	local anyWins: { [Player]: boolean } = {}
+	for wave = 1, waves do
 		local target = PALETTE[math.random(1, #PALETTE)]
 
 		for countdown = 4, 1, -1 do
 			ctx.broadcastBanner(
-				string.format("🎨 Wave %d/3: Stand on %s! (%ds)", wave, target.name, countdown)
+				string.format("🎨 Wave %d/%d: Stand on %s! (%ds)", wave, waves, target.name, countdown)
 			)
 			task.wait(1)
 		end
@@ -96,6 +101,7 @@ function ColorDrop.run(ctx: { [string]: any })
 				end
 			end
 			if safe then
+				anyWins[player] = true
 				ctx.rewardPlayer(player, ctx.winReward or 15, "Color Drop winner!")
 			end
 		end
@@ -106,6 +112,12 @@ function ColorDrop.run(ctx: { [string]: any })
 		for _, entry in ipairs(tiles) do
 			entry.part.Transparency = 0
 			entry.part.CanCollide = true
+		end
+	end
+
+	for _, player in ipairs(Players:GetPlayers()) do
+		if not anyWins[player] then
+			ctx.rewardPlayer(player, ctx.participationReward or 5, "Color Drop fun!")
 		end
 	end
 

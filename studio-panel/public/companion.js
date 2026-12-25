@@ -6,7 +6,7 @@ function readLocal(key, fallback) { try { return JSON.parse(localStorage.getItem
 function writeLocal(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; } }
 
 export function initCompanion({ api, showNotice, activateTab, prepareRequest, onWorking, onGameUpdate }) {
-  let connection = null, agents = [], ideas = [], activeIdeaId = null, runs = [], pending = false;
+  let connection = null, agents = [], modelPresets = {}, ideas = [], activeIdeaId = null, runs = [], pending = false;
   let drafts = readLocal(DRAFT_KEY, {}), lastRunSignature = "", pollTimer, stopped = false, polling = false;
   if (!drafts || typeof drafts !== "object" || Array.isArray(drafts)) drafts = {};
   const handledRuns = new Set();
@@ -89,7 +89,40 @@ export function initCompanion({ api, showNotice, activateTab, prepareRequest, on
     document.querySelectorAll("[data-agent-name]").forEach(el => { el.textContent = connection ? connection.name : "Choose your agent"; });
     $("disconnect-agent").hidden = !connection;
   }
-  function updateConnectionFields() {
+  function renderModelPresets(selectedModel) {
+    const provider = $("api-provider").value;
+    const presets = modelPresets[provider] || [];
+    const select = $("api-model-preset");
+    select.replaceChildren();
+    for (const preset of presets) {
+      const opt = document.createElement("option");
+      opt.value = preset.id;
+      opt.textContent = preset.label;
+      select.append(opt);
+    }
+    const customOpt = document.createElement("option");
+    customOpt.value = "__custom__";
+    customOpt.textContent = "Custom model ID…";
+    select.append(customOpt);
+
+    const matching = presets.find(p => p.id === selectedModel);
+    if (matching) {
+      select.value = matching.id;
+      $("api-model").value = matching.id;
+    } else if (selectedModel) {
+      select.value = "__custom__";
+      $("api-model").value = selectedModel;
+    } else if (presets.length && provider !== "compatible") {
+      select.value = presets[0].id;
+      $("api-model").value = presets[0].id;
+    } else {
+      select.value = "__custom__";
+      $("api-model").value = "";
+    }
+    const showCustomInput = select.value === "__custom__" || provider === "compatible";
+    $("api-model-field").hidden = !showCustomInput;
+  }
+  function updateConnectionFields(event) {
     const mode = document.querySelector('[name="connectionMode"]:checked').value;
     $("cli-settings").hidden = mode !== "cli"; $("api-settings").hidden = mode !== "api";
     const custom = $("cli-provider").value === "custom";
@@ -103,6 +136,16 @@ export function initCompanion({ api, showNotice, activateTab, prepareRequest, on
     $("api-url-field").hidden = !compatible;
     $("api-base-url").required = mode === "api" && compatible;
     $("api-model").required = mode === "api";
+    if (event?.target?.id === "api-provider") {
+      renderModelPresets("");
+    } else if (event?.target?.id === "api-model-preset") {
+      const choice = $("api-model-preset").value;
+      const isCustom = choice === "__custom__" || compatible;
+      $("api-model-field").hidden = !isCustom;
+      if (choice !== "__custom__") $("api-model").value = choice;
+    } else if ($("api-model-preset").options.length === 0) {
+      renderModelPresets($("api-model").value);
+    }
     const agent = agents.find(item => item.id === $("cli-provider").value);
     const availability = $("cli-availability"); availability.replaceChildren();
     if (custom) availability.textContent = "Connect a trusted local coding agent that supports headless requests.";
@@ -116,10 +159,18 @@ export function initCompanion({ api, showNotice, activateTab, prepareRequest, on
     if (connection) {
       document.querySelector(`[name="connectionMode"][value="${connection.mode}"]`).checked = true;
       if (connection.mode === "cli") { $("cli-provider").value = connection.provider; $("agent-command").value = connection.command || ""; $("agent-args").value = JSON.stringify(connection.args || []); }
-      else { $("api-provider").value = connection.provider; $("api-model").value = connection.model; $("api-base-url").value = connection.baseUrl || ""; $("api-key").placeholder = connection.hasKey ? "Saved key — leave blank to keep it" : "API key"; }
+      else { $("api-provider").value = connection.provider; $("api-base-url").value = connection.baseUrl || ""; $("api-key").placeholder = connection.hasKey ? "Saved key — leave blank to keep it" : "API key"; renderModelPresets(connection.model); }
+    } else {
+      renderModelPresets("");
     }
     updateConnectionFields(); if (!settings.open) settings.showModal();
-    try { const data = await api("/api/agents"); connection = data.connection; agents = data.agents; renderConnection(); updateConnectionFields(); }
+    try {
+      const data = await api("/api/agents");
+      connection = data.connection; agents = data.agents; modelPresets = data.modelPresets || {};
+      renderConnection();
+      renderModelPresets(connection?.mode === "api" && connection.provider === $("api-provider").value ? connection.model : $("api-model").value);
+      updateConnectionFields();
+    }
     catch (error) { $("agent-connection-status").textContent = error.message; }
   }
   async function connect(event) {
@@ -216,14 +267,17 @@ export function initCompanion({ api, showNotice, activateTab, prepareRequest, on
   $("close-agent-settings").addEventListener("click", () => settings.close());
   settings.addEventListener("close", () => { $("api-key").value = ""; });
   if (!("closedBy" in HTMLDialogElement.prototype)) {
-    let pressedOutside = false;
-    const outside = e => { const r = settings.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
-    settings.addEventListener("pointerdown", e => { pressedOutside = outside(e); });
-    settings.addEventListener("pointerup", e => { if (pressedOutside && outside(e)) settings.close(); pressedOutside = false; });
+    settings.addEventListener("click", event => {
+      if (event.target !== settings) return;
+      const rect = settings.getBoundingClientRect();
+      const inside = rect.top <= event.clientY && event.clientY <= rect.top + rect.height && rect.left <= event.clientX && event.clientX <= rect.left + rect.width;
+      if (!inside) settings.close();
+    });
   }
   openIdea(); count("agent-prompt", "request-count");
   Promise.all([api("/api/ideas"), api("/api/agents")]).then(([notebook, data]) => {
-    ideas = notebook.ideas; connection = data.connection; agents = data.agents; renderIdeas(); renderConnection(); updateConnectionFields();
+    ideas = notebook.ideas; connection = data.connection; agents = data.agents; modelPresets = data.modelPresets || {};
+    renderIdeas(); renderConnection(); renderModelPresets(connection?.mode === "api" ? connection.model : ""); updateConnectionFields();
   }).catch(error => { $("saved-ideas").textContent = "Couldn’t load the notebook. Restart the panel server and reload."; showNotice(error.message, { isError: true }); });
   poll();
   window.addEventListener("pagehide", () => { stopped = true; clearTimeout(pollTimer); stopVoice(); });

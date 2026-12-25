@@ -31,11 +31,15 @@ local function applyThemeAndLighting(config: { [string]: any })
 	Workspace.Gravity = tonumber(gameCfg.gravity) or 196.2
 end
 
-local function buildWelcomeArch(parent: Instance, hubCfg: { [string]: any }, accentColor: Color3)
+local function buildWelcomeArch(parent: Instance, hubCfg: { [string]: any }, accentColor: Color3, hubSize: number)
+	local half = hubSize / 2
+	local archZ = -math.min(24, math.max(10, half - 6))
+	local archHalfWidth = math.min(12, math.max(7, half - 5))
+
 	local leftPillar = WorldPrimitives.createPart({
 		name = "ArchLeft",
 		size = Vector3.new(2.5, 16, 2.5),
-		position = Vector3.new(-12, 9, -24),
+		position = Vector3.new(-archHalfWidth, 9, archZ),
 		color = accentColor,
 		material = Enum.Material.Neon,
 		parent = parent,
@@ -44,7 +48,7 @@ local function buildWelcomeArch(parent: Instance, hubCfg: { [string]: any }, acc
 	WorldPrimitives.createPart({
 		name = "ArchRight",
 		size = Vector3.new(2.5, 16, 2.5),
-		position = Vector3.new(12, 9, -24),
+		position = Vector3.new(archHalfWidth, 9, archZ),
 		color = accentColor,
 		material = Enum.Material.Neon,
 		parent = parent,
@@ -52,8 +56,8 @@ local function buildWelcomeArch(parent: Instance, hubCfg: { [string]: any }, acc
 
 	local banner = WorldPrimitives.createPart({
 		name = "WelcomeBanner",
-		size = Vector3.new(26.5, 4.5, 2.5),
-		position = Vector3.new(0, 17.5, -24),
+		size = Vector3.new(archHalfWidth * 2 + 2.5, 4.5, 2.5),
+		position = Vector3.new(0, 17.5, archZ),
 		color = Color3.fromRGB(36, 28, 62),
 		material = Enum.Material.SmoothPlastic,
 		parent = parent,
@@ -142,7 +146,7 @@ function WorldBuilder.build(config: { [string]: any }): Folder
 	spawnPad.Neutral = true
 	spawnPad.Parent = root
 
-	buildWelcomeArch(root, hubCfg, accentColor)
+	buildWelcomeArch(root, hubCfg, accentColor, hubSize)
 
 	-- Build configured world pieces
 	for _, spec in ipairs(worldCfg.platforms or {}) do

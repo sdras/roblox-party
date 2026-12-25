@@ -20,6 +20,7 @@ type PlayerState = {
 	speedBonus: number,
 	jumpBonus: number,
 	tempSpeedOverride: number?,
+	speedBoostToken: number,
 	trailPrimary: string?,
 	trailSecondary: string?,
 }
@@ -37,6 +38,7 @@ local function getState(player: Player): PlayerState
 			speedBonus = 0,
 			jumpBonus = 0,
 			tempSpeedOverride = nil,
+			speedBoostToken = 0,
 			trailPrimary = if currentConfig.player and currentConfig.player.trailEnabled
 				then currentConfig.player.trailColor
 				else nil,
@@ -169,6 +171,8 @@ end
 
 function PlayerManager.setTempSpeedBoost(player: Player, boostSpeed: number, duration: number)
 	local state = getState(player)
+	state.speedBoostToken += 1
+	local myToken = state.speedBoostToken
 	state.tempSpeedOverride = boostSpeed
 	PlayerManager.applyMovementStats(player)
 
@@ -176,7 +180,7 @@ function PlayerManager.setTempSpeedBoost(player: Player, boostSpeed: number, dur
 	toastEvent:FireClient(player, "⚡ Turbo speed boost!")
 
 	task.delay(duration, function()
-		if states[player] and states[player].tempSpeedOverride == boostSpeed then
+		if states[player] and states[player].speedBoostToken == myToken then
 			states[player].tempSpeedOverride = nil
 			PlayerManager.applyMovementStats(player)
 		end

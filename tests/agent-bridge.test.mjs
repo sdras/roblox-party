@@ -143,6 +143,17 @@ test("all API adapters read only final output and reject incomplete responses", 
     assert.deepEqual(result, proposal); assert.equal(request.redirect, "error"); assert.ok(JSON.parse(request.body).model || provider === "google");
   }
   await assert.rejects(runApi({ provider: "compatible", model: "m", apiKey: "", baseUrl: "https://example.com/v1" }, "Change", new Map(), new AbortController().signal, async () => new Response(JSON.stringify({ choices: [{ finish_reason: "length", message: { content: JSON.stringify(proposal) } }] }))), /didn’t finish/);
+
+  // Anthropic fenced JSON response should parse cleanly
+  const fencedText = "Here is your update:\n```json\n" + JSON.stringify(proposal) + "\n```";
+  const fencedResult = await runApi(
+    { provider: "anthropic", model: "claude-sonnet-4-20250514", apiKey: "fake-key" },
+    "Make a change",
+    new Map(),
+    new AbortController().signal,
+    async () => new Response(JSON.stringify({ stop_reason: "end_turn", content: [{ type: "text", text: fencedText }] }))
+  );
+  assert.deepEqual(fencedResult, proposal);
 });
 
 test("notebook ideas persist through restart and validate text limits", t => {

@@ -245,9 +245,11 @@
     .app-layout { grid-template-columns: minmax(0, 1fr); }
     .sidebar { position: static; block-size: auto; padding: 20px 22px 12px; border-inline-end: 0; border-block-end: 1px solid var(--border); overflow: visible; }
     .sidebar .brand { margin-block-end: 20px; }
-    .nav-label, .sidebar-note, .sidebar-bottom, .workspace-header { display: none; }
-    .tab-bar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
-    .sidebar .tab-btn { justify-content: center; padding: 12px 8px; font-size: .78rem; gap: 7px; }
+    .nav-label, .sidebar-note, .sidebar-bottom { display: none; }
+    .workspace-header { min-block-size: 56px; padding: 10px 20px; }
+    .mobile-help-btn { display: inline-flex; }
+    .tab-bar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+    .sidebar .tab-btn { justify-content: center; padding: 10px 8px; font-size: .76rem; gap: 7px; }
     .nav-dot { display: none; }
     .main-shell { padding-block-start: 28px; }
   }
@@ -330,11 +332,33 @@
   .connection-mode legend { margin-block-end: 12px; }
   .connection-mode .checkbox-pill { min-block-size: 48px; }
   #agent-connection-status { color: var(--accent); }
+  .header-actions { display: flex; align-items: center; gap: 10px; }
+  .mobile-help-btn { display: none; }
+  .item-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .form-btn-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .template-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .template-card { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 14px; border: 1px solid #45404b; border-radius: 6px; background: #19191c; cursor: pointer; }
+  .template-card:has(:checked) { border-color: var(--accent); background: #2c2432; }
+  .template-card:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .template-card strong { font-size: .86rem; font-weight: 550; color: var(--ink); }
+  .template-card small { font-size: .72rem; color: var(--muted); line-height: 1.5; }
+  .template-badge { align-self: start; font-size: .62rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); background: #302635; padding: 2px 7px; border-radius: 99px; }
+  .game-active-badge { font-size: .66rem; letter-spacing: .06em; text-transform: uppercase; color: var(--success); background: #223026; border: 1px solid #3c5443; padding: 3px 8px; border-radius: 99px; }
+  .existing-game-steps { padding-inline-start: 20px; display: grid; gap: 10px; font-size: .82rem; color: var(--muted); line-height: 1.7; margin: 0; }
+  .existing-game-steps strong { color: var(--ink); }
+  .setup-checklist { display: flex; flex-wrap: wrap; gap: 12px 18px; margin-block: 14px 18px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 6px; background: #19191c; }
+  .setup-action-box { padding: 16px; border: 1px solid #54465d; border-radius: 7px; background: #29232f; margin-block-end: 18px; }
+  .setup-action-box p { margin-block: 0 12px; font-size: .8rem; }
+  .setup-log-output { margin-block: 12px 0; padding: 12px; max-block-size: 180px; overflow-y: auto; background: #141318; border: 1px solid var(--border); border-radius: 5px; font-size: .72rem; line-height: 1.55; white-space: pre-wrap; color: #d6cee0; }
+  .sync-logs { margin-block-start: 12px; font-size: .72rem; color: var(--muted); }
+  .sync-logs summary { cursor: pointer; padding: 6px 0; color: #c3afce; }
+  .sync-logs pre { margin-block: 8px 0; padding: 10px; max-block-size: 140px; overflow-y: auto; background: #151418; border: 1px solid var(--border); border-radius: 5px; font-size: .68rem; white-space: pre-wrap; color: #cfc7d8; }
 }
 @layer utilities {
   @media (width < 1000px) { .agent-layout, .notebook-layout { grid-template-columns: minmax(0, 1fr); } .agent-explainer { padding-inline: 8px; } .saved-ideas { max-block-size: 360px; } }
-  @media (width < 850px) { .tab-bar { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+  @media (width < 850px) { .tab-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @media (width < 580px) {
+    .template-grid { grid-template-columns: minmax(0, 1fr); }
     .request-card, .notebook-editor, .request-entry { padding: 20px; }
     .composer-actions > .btn { flex: 1 1 auto; }
     .sidebar .tab-btn { padding-inline: 4px; font-size: .62rem; }

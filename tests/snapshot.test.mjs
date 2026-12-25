@@ -64,3 +64,34 @@ test("Time Machine creates, lists, restores, and undoes savepoints safely", () =
     fs.rmSync(tempRoot, { recursive: true, force: true });
   }
 });
+
+test("Time Machine refuses unrelated staged files and ignores non-game commits", () => {
+  const tempRoot = makeTempGameRepo();
+  try {
+    // Commit a non-game file BEFORE src/ is committed
+    fs.writeFileSync(path.join(tempRoot, "README_ONLY.md"), "hello");
+    runCommand("git", ["config", "user.name", "Test"], { cwd: tempRoot });
+    runCommand("git", ["config", "user.email", "test@example.com"], { cwd: tempRoot });
+    runCommand("git", ["add", "README_ONLY.md"], { cwd: tempRoot });
+    runCommand("git", ["commit", "-m", "Docs only"], { cwd: tempRoot });
+    const docsHash = runCommand("git", ["rev-parse", "HEAD"], { cwd: tempRoot }).stdout;
+
+    createSnapshot("First game savepoint", { root: tempRoot });
+
+    // Default gameOnly listSnapshots hides non-game docs commit
+    const gameSnaps = listSnapshots({ root: tempRoot });
+    assert.equal(gameSnaps.length, 1);
+    assert.equal(gameSnaps[0].label, "First game savepoint");
+
+    // Restoring docs-only commit fails cleanly BEFORE creating a safety backup commit
+    assert.throws(() => restoreSnapshot(docsHash, { root: tempRoot }), /does not contain any game files/);
+    assert.equal(listSnapshots({ root: tempRoot }).length, 1);
+
+    // Unrelated staged file blocks createSnapshot so it is never committed accidentally
+    fs.writeFileSync(path.join(tempRoot, "unrelated.txt"), "keep out");
+    runCommand("git", ["add", "unrelated.txt"], { cwd: tempRoot });
+    assert.throws(() => createSnapshot("Should fail", { root: tempRoot }), /staged changes outside/);
+  } finally {
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+  }
+});

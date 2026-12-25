@@ -22,6 +22,8 @@ local StarShower = {
 function StarShower.run(ctx: { [string]: any })
 	local duration = tonumber(ctx.roundSeconds) or 25
 	local folder: Folder = ctx.arenaFolder
+	local hubSize = (ctx.config and ctx.config.world and ctx.config.world.hub and tonumber(ctx.config.world.hub.size)) or 84
+	local spawnRadius = math.max(10, math.floor(hubSize / 2) - 8)
 
 	ctx.broadcastBanner("⭐ STAR SHOWER! Grab the falling stars!")
 
@@ -33,8 +35,8 @@ function StarShower.run(ctx: { [string]: any })
 	}
 
 	while os.clock() - startTime < duration do
-		local x = math.random(-32, 32)
-		local z = math.random(-32, 32)
+		local x = math.random(-spawnRadius, spawnRadius)
+		local z = math.random(-spawnRadius, spawnRadius)
 		local color = starColors[math.random(1, #starColors)]
 
 		local star = WorldPrimitives.createPart({

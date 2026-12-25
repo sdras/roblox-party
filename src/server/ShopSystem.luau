@@ -26,6 +26,8 @@ local inventories: { [Player]: Inventory } = {}
 local activePets: { [Player]: Part } = {}
 local itemById: { [string]: { [string]: any } } = {}
 local catalog: { { [string]: any } } = {}
+local defaultTrailEnabled = false
+local defaultTrailColor: string? = nil
 
 local function getInventory(player: Player): Inventory
 	if not inventories[player] then
@@ -100,6 +102,8 @@ local function applyEquippedEffects(player: Player)
 	if trailId and itemById[trailId] then
 		local item = itemById[trailId]
 		PlayerManager.applyTrail(player, item.color, item.secondaryColor)
+	else
+		PlayerManager.applyTrail(player, if defaultTrailEnabled then defaultTrailColor else nil, nil)
 	end
 
 	local petId = inv.equippedByType["pet"]
@@ -183,6 +187,8 @@ end
 
 function ShopSystem.init(config: { [string]: any })
 	catalog = config.shop or {}
+	defaultTrailEnabled = config.player ~= nil and config.player.trailEnabled == true
+	defaultTrailColor = if config.player then config.player.trailColor else nil
 	table.clear(itemById)
 	for _, item in ipairs(catalog) do
 		if type(item.id) == "string" then
@@ -200,13 +206,18 @@ function ShopSystem.init(config: { [string]: any })
 		return serializeState(player)
 	end
 
-	Players.PlayerAdded:Connect(function(player)
+	local function hookPlayer(player: Player)
 		player.CharacterAdded:Connect(function()
 			task.delay(0.2, function()
 				applyEquippedEffects(player)
 			end)
 		end)
-	end)
+	end
+
+	Players.PlayerAdded:Connect(hookPlayer)
+	for _, player in ipairs(Players:GetPlayers()) do
+		hookPlayer(player)
+	end
 
 	Players.PlayerRemoving:Connect(function(player)
 		removePet(player)

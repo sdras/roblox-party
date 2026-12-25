@@ -70,6 +70,7 @@ if (rokit.installed) {
 
 // 4. Rojo Studio Plugin & initial .rbxl build
 const rojo = checkToolVersion("rojo");
+let rbxlBuilt = false;
 if (rojo.installed) {
   console.log(`✅ Rojo (${rojo.version})`);
 
@@ -84,6 +85,7 @@ if (rojo.installed) {
     cwd: REPO_ROOT,
   });
   if (buildRes.ok) {
+    rbxlBuilt = true;
     console.log("✅ Built roblox-party.rbxl — double-click it to open Emily's game in Roblox Studio!");
   } else {
     console.log(`⚠️  Could not build roblox-party.rbxl: ${buildRes.stderr}`);
@@ -116,16 +118,19 @@ if (git.installed) {
 }
 
 // 6. Friendly Studio Built-in MCP checklist
+const stepOne = rbxlBuilt
+  ? "1. Double-click roblox-party.rbxl to open Emily's game in Roblox Studio."
+  : "1. Install Rokit (`npm run setup -- --install-rokit`) so Rojo can build roblox-party.rbxl.";
 console.log(`
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ✨ Next Steps for Emily & Sarah:
 
-1. Open roblox-party.rbxl in Roblox Studio (or create a blank place).
+${stepOne}
 2. Enable Roblox Studio's built-in AI MCP server (3 clicks!):
    • Click "Assistant" in the top-right of Roblox Studio
    • Click "..." -> "Manage MCP Servers"
    • Turn on "Enable Studio as MCP server" -> Quick Connect your AI client
-3. Start Emily's Companion Control Panel:
+3. Start Emily's Companion Control Panel (or double-click "Open Emily's Studio"):
    npm start
 4. Click "Start Live Sync" in the panel, click "Connect" in Studio's Rojo
    plugin, and press Play (F5) to jump into Emily's Party Plaza!

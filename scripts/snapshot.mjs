@@ -26,12 +26,26 @@ function existingGamePaths(root) {
   return TRACKED_GAME_PATHS.filter((rel) => fs.existsSync(path.join(root, rel)));
 }
 
+function hasUnrelatedStagedFiles(root) {
+  const staged = git(["diff", "--cached", "--name-only"], root);
+  if (!staged.ok || !staged.stdout) return false;
+  return staged.stdout
+    .split(/\r?\n/)
+    .some((name) => name && name !== "default.project.json" && !name.startsWith("src/"));
+}
+
 export function createSnapshot(label, options = {}) {
   const root = options.root || REPO_ROOT;
   const cleanLabel = (label || "Quick savepoint").trim();
   const forceEmpty = options.forceEmpty === true;
 
   ensureGitAuthor(root);
+
+  if (hasUnrelatedStagedFiles(root)) {
+    throw new Error(
+      "There are staged changes outside the game. Commit or unstage them before saving a Time Machine checkpoint."
+    );
+  }
 
   const paths = existingGamePaths(root);
   if (paths.length > 0) {
@@ -80,11 +94,14 @@ export function createSnapshot(label, options = {}) {
 export function listSnapshots(options = {}) {
   const root = options.root || REPO_ROOT;
   const limit = Number(options.limit) || 25;
+  const gameOnly = options.gameOnly !== false;
 
-  const logRes = git(
-    ["log", `-n`, String(limit), "--pretty=format:%H%x1f%h%x1f%aI%x1f%s"],
-    root
-  );
+  const logArgs = ["log", `-n`, String(limit), "--pretty=format:%H%x1f%h%x1f%aI%x1f%s"];
+  if (gameOnly) {
+    logArgs.push("--", ...TRACKED_GAME_PATHS);
+  }
+
+  const logRes = git(logArgs, root);
 
   if (!logRes.ok || !logRes.stdout) {
     return [];
@@ -121,16 +138,7 @@ export function restoreSnapshot(targetRef, options = {}) {
   const resolvedHash = verifyRes.stdout;
   const shortTarget = resolvedHash.slice(0, 7);
 
-  const subjectRes = git(["show", "-s", "--format=%s", resolvedHash], root);
-  const rawSubject = subjectRes.ok ? subjectRes.stdout : shortTarget;
-  const targetLabel = rawSubject.startsWith(SAVEPOINT_PREFIX)
-    ? rawSubject.slice(SAVEPOINT_PREFIX.length)
-    : rawSubject;
-
-  // Step 1: Always auto-backup current unsaved game edits first so Emily can undo an undo!
-  const backup = createSnapshot(`Safety backup before restoring "${targetLabel}"`, { root });
-
-  // Step 2: Check which game paths exist in the target commit
+  // Check target commit contains game files BEFORE mutating git history with a safety backup
   const targetTreeRes = git(["ls-tree", "--name-only", resolvedHash, "--", ...TRACKED_GAME_PATHS], root);
   const targetPaths = targetTreeRes.ok
     ? targetTreeRes.stdout.split(/\r?\n/).filter(Boolean)
@@ -139,6 +147,15 @@ export function restoreSnapshot(targetRef, options = {}) {
   if (targetPaths.length === 0) {
     throw new Error(`Savepoint ${shortTarget} does not contain any game files in src/.`);
   }
+
+  const subjectRes = git(["show", "-s", "--format=%s", resolvedHash], root);
+  const rawSubject = subjectRes.ok ? subjectRes.stdout : shortTarget;
+  const targetLabel = rawSubject.startsWith(SAVEPOINT_PREFIX)
+    ? rawSubject.slice(SAVEPOINT_PREFIX.length)
+    : rawSubject;
+
+  // Step 1: Always auto-backup current unsaved game edits first so Emily can undo an undo!
+  const backup = createSnapshot(`Safety backup before restoring "${targetLabel}"`, { root });
 
   // Remove current src/ files cleanly so files added after targetRef don't linger
   if (fs.existsSync(path.join(root, "src"))) {
