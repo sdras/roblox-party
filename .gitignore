@@ -12,3 +12,6 @@ Thumbs.db
 # Node / temp
 node_modules/
 .tmp/
+
+# Private notebook, connection credentials, and agent request history
+.studio/

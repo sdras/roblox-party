@@ -1,3 +1,4 @@
+import { initCompanion } from "./companion.js";
 const $ = (id) => document.getElementById(id);
 const THEMES = [
   { id: "candy", label: "Candy", swatches: ["#FF6BD6", "#5CE1E6", "#FFF0FA"] },
@@ -16,10 +17,14 @@ const SPARKS = [
 ];
 const SECTIONS = {
   knobs: ["Your world", "A few small changes. A whole new feeling."],
+  agent: ["Make a change", "Tell your agent what you imagine. Make it real together."],
   world: ["Characters & shop", "Fill your world with people, places, and little discoveries."],
   timemachine: ["Time Machine", "Try something new. Keep a way back."],
   sparks: ["Idea notebook", "Every good world starts with a little what if."],
 };
+let companion = null;
+let agentWorking = false;
+let sessionToken = null;
 let currentConfig = null;
 let currentStatus = null;
 let dirty = false;
@@ -28,7 +33,14 @@ let pendingRestore = null;
 let formBaseline = "";
 
 async function api(url, options = {}) {
-  const res = await fetch(url, { headers: { "Content-Type": "application/json" }, ...options });
+  const mutating = options.method && !["GET", "HEAD"].includes(options.method);
+  if (mutating && !sessionToken) {
+    const session = await fetch("/api/session");
+    if (!session.ok) throw new Error("Restart the panel server, then reload to use the new features.");
+    sessionToken = (await session.json()).csrfToken;
+  }
+  const res = await fetch(url, { ...options, headers: { "Content-Type": "application/json", ...(mutating ? { "X-Studio-Token": sessionToken } : {}), ...options.headers } });
+  if (res.status === 403) sessionToken = null;
   const data = await res.json();
   if (!res.ok) throw new Error(data.errors?.join(" ") || data.error || "Something went wrong. Please try again.");
   return data;
@@ -48,16 +60,16 @@ function updateDirty() {
   $("save-state-icon").textContent = dirty ? "○" : "✓";
   $("save-detail").textContent = dirty ? "Save when it feels like you." : "Your world is saved on this computer.";
   $("btn-discard").hidden = !dirty;
-  $("btn-save").disabled = busy || !currentConfig || !dirty;
+  $("btn-save").disabled = busy || agentWorking || !currentConfig || !dirty;
 }
 function setBusy(value) {
   busy = value;
-  document.querySelectorAll("form input, form select, form button, #btn-rojo-toggle, #btn-rojo-build, .item-row button, .snapshot-item button").forEach(el => { el.disabled = value; });
+  document.querySelectorAll("#knobs-form input, #knobs-form button, #panel-world input, #panel-world select, #panel-world button, #snapshot-form input, #snapshot-form button, #btn-rojo-toggle, #btn-rojo-build, .snapshot-item button").forEach(el => { el.disabled = value || agentWorking; });
   $("knobs-form").setAttribute("aria-busy", String(value));
   if (currentConfig) updateDirty();
 }
 async function runAction(action) {
-  if (busy || !currentConfig) return;
+  if (busy || agentWorking || !currentConfig) return;
   setBusy(true);
   try { await action(); }
   catch (error) { showNotice(error.message, { isError: true }); }
@@ -210,10 +222,11 @@ function renderSparks() {
     const heading = document.createElement("h3"); heading.textContent = title;
     const quote = document.createElement("p"); quote.className = "spark-quote"; quote.textContent = prompt;
     top.append(tag, heading, quote);
-    const copy = document.createElement("button"); copy.type = "button"; copy.className = "btn btn-secondary"; copy.textContent = "Copy idea ↗";
+    const copy = document.createElement("button"); copy.type = "button"; copy.className = "btn btn-secondary"; copy.textContent = "Make it mine ↗";
     copy.addEventListener("click", async () => {
-      try { await navigator.clipboard.writeText(prompt); copy.textContent = "Copied ✓"; setTimeout(() => { copy.textContent = "Copy idea ↗"; }, 2500); showNotice(`Copied “${title}”. Paste it into your AI coding helper.`); }
-      catch { showNotice("Select and copy the idea text above. Your browser couldn’t access the clipboard.", { isError: true }); }
+      copy.disabled = true;
+      try { await companion?.remix(title, prompt); }
+      finally { copy.disabled = false; }
     });
     card.append(top, copy); $("sparks-grid").append(card);
   }
@@ -239,6 +252,7 @@ async function saveConfig(next, label, { resetKnobs = false } = {}) {
   showNotice(savedMessage + (metadataFailed ? " Connection status couldn’t refresh." : ""));
 }
 function activateTab(key, focus = false) {
+  companion?.stopVoice();
   if (!SECTIONS[key]) key = "knobs";
   document.querySelectorAll('[role="tab"]').forEach(tab => {
     const active = tab.id === `tab-${key}`;
@@ -285,7 +299,7 @@ function validateForm(form) {
 function wireForm(id, action) {
   $(id).addEventListener("submit", event => {
     event.preventDefault();
-    if (busy || !currentConfig || !validateForm(event.target)) return;
+    if (busy || agentWorking || !currentConfig || !validateForm(event.target)) return;
     runAction(() => action(event.target));
   });
 }
@@ -369,4 +383,19 @@ initTabs(); initForms(); renderSparks(); setBusy(true);
 refreshAll().then(() => setBusy(false)).catch(error => {
   showNotice(`Couldn’t load your world. Check that the panel server is running, then reload. ${error.message}`, { isError: true });
   $("save-state").textContent = "Couldn’t load your settings";
+});
+
+companion = initCompanion({
+  api, showNotice, activateTab,
+  prepareRequest() {
+    if (busy || !currentConfig) { showNotice("Wait for your world to finish loading or saving, then send your request.", { isError: true }); return false; }
+    if (dirty) { showNotice("Save or discard your world settings before asking your agent to make a change.", { isError: true }); activateTab("knobs"); $("btn-save").focus(); return false; }
+    return true;
+  },
+  onWorking(value) { agentWorking = value; setBusy(busy); },
+  async onGameUpdate() {
+    const { config } = await api("/api/config"); currentConfig = config;
+    if (!dirty) renderKnobs(config);
+    renderSummary(); renderWorldAndShop(); await refreshMetadata();
+  },
 });

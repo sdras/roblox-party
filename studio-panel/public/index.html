@@ -16,7 +16,7 @@
   <aside class="sidebar" aria-label="Studio navigation">
     <a class="brand" href="/"><span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#icon-moon" /></svg></span><span>emily’s studio<span class="brand-sub">A LITTLE WORLD OF YOUR OWN</span></span></a>
     <p class="nav-label">WORKSPACE</p>
-    <nav class="tab-bar" role="tablist" aria-orientation="vertical" aria-label="Control panel sections"><button type="button" role="tab" id="tab-knobs" aria-selected="true" aria-controls="panel-knobs" tabindex="0" class="tab-btn is-active"><svg class="icon" aria-hidden="true"><use href="#icon-world" /></svg><span>Your world</span><span class="nav-dot" aria-hidden="true"></span></button><button type="button" role="tab" id="tab-world" aria-selected="false" aria-controls="panel-world" tabindex="-1" class="tab-btn "><svg class="icon" aria-hidden="true"><use href="#icon-people" /></svg><span>Characters & shop</span><span class="nav-dot" aria-hidden="true"></span></button><button type="button" role="tab" id="tab-timemachine" aria-selected="false" aria-controls="panel-timemachine" tabindex="-1" class="tab-btn "><svg class="icon" aria-hidden="true"><use href="#icon-clock" /></svg><span>Time Machine</span><span class="nav-dot" aria-hidden="true"></span></button><button type="button" role="tab" id="tab-sparks" aria-selected="false" aria-controls="panel-sparks" tabindex="-1" class="tab-btn "><svg class="icon" aria-hidden="true"><use href="#icon-book" /></svg><span>Idea notebook</span><span class="nav-dot" aria-hidden="true"></span></button></nav>
+    <nav class="tab-bar" role="tablist" aria-orientation="vertical" aria-label="Control panel sections"><button type="button" role="tab" id="tab-knobs" aria-selected="true" aria-controls="panel-knobs" tabindex="0" class="tab-btn is-active"><svg class="icon" aria-hidden="true"><use href="#icon-world" /></svg><span>Your world</span><span class="nav-dot" aria-hidden="true"></span></button><button type="button" role="tab" id="tab-agent" aria-selected="false" aria-controls="panel-agent" tabindex="-1" class="tab-btn"><svg class="icon" aria-hidden="true"><use href="#icon-spark" /></svg><span>Make a change</span><span class="nav-dot" aria-hidden="true"></span></button><button type="button" role="tab" id="tab-world" aria-selected="false" aria-controls="panel-world" tabindex="-1" class="tab-btn "><svg class="icon" aria-hidden="true"><use href="#icon-people" /></svg><span>Characters & shop</span><span class="nav-dot" aria-hidden="true"></span></button><button type="button" role="tab" id="tab-timemachine" aria-selected="false" aria-controls="panel-timemachine" tabindex="-1" class="tab-btn "><svg class="icon" aria-hidden="true"><use href="#icon-clock" /></svg><span>Time Machine</span><span class="nav-dot" aria-hidden="true"></span></button><button type="button" role="tab" id="tab-sparks" aria-selected="false" aria-controls="panel-sparks" tabindex="-1" class="tab-btn "><svg class="icon" aria-hidden="true"><use href="#icon-book" /></svg><span>Idea notebook</span><span class="nav-dot" aria-hidden="true"></span></button></nav>
     <div class="sidebar-note"><span aria-hidden="true">✧</span><p>A little curious.<br>A little different.<br><em>Entirely yours.</em></p></div>
     <div class="sidebar-bottom">
       <button type="button" id="btn-setup-guide" class="help-button"><svg class="icon" aria-hidden="true"><use href="#icon-help" /></svg><span>How to play in Studio</span></button>
@@ -25,7 +25,7 @@
     </div>
   </aside>
   <div class="workspace">
-    <header class="workspace-header"><div><span class="breadcrumb">WORKSPACE</span><span class="breadcrumb-divider">/</span><span id="current-section">Your world</span></div><span class="local-label"><span class="status-dot"></span>Made here. Saved here.</span></header>
+    <header class="workspace-header"><div><span class="breadcrumb">WORKSPACE</span><span class="breadcrumb-divider">/</span><span id="current-section">Your world</span></div><button type="button" class="agent-chip" data-agent-settings><span class="status-dot"></span><span data-agent-name>Choose your agent</span><span aria-hidden="true">↗</span></button></header>
     <main class="main-shell" id="main-content" tabindex="-1">
       <div class="page-heading"><div><p class="eyebrow">LET’S MAKE SOMETHING YOURS</p><h1 id="page-title">Your world</h1><p id="page-description">A few small changes. A whole new feeling.</p></div><span class="heading-ornament" aria-hidden="true">✧</span></div>
     <div id="inline-status" class="inline-status" role="status" hidden></div>
@@ -319,13 +319,40 @@
 
     <!-- TAB 4: PROMPT SPARKS -->
     <section id="panel-sparks" role="tabpanel" aria-labelledby="tab-sparks" class="tab-panel" tabindex="0" hidden>
-      <div class="sparks-intro card">
-        <h2>A page full of possibilities</h2>
-        <p class="card-sub">
-          Pick a spark, copy it, and paste it into your AI coding helper. Make it a little more you.
-        </p>
+      <div class="notebook-layout">
+        <article class="card notebook-editor">
+          <div class="card-heading"><span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#icon-book" /></svg></span><div><h2 id="idea-editor-heading">A page of your own</h2><p class="card-sub">Start with a thought. Make it as strange or small as you like.</p></div></div>
+          <form id="idea-form" class="companion-form" action="/api/ideas" method="post" aria-labelledby="idea-editor-heading">
+            <div class="field"><label for="idea-title">Name your idea <span class="optional">(optional)</span></label><input type="text" id="idea-title" name="title" maxlength="80" placeholder="A garden that wakes up at night" /></div>
+            <div class="field"><label for="idea-text">What are you imagining? <span class="required-label">(required)</span></label><textarea id="idea-text" name="text" rows="7" maxlength="6000" required aria-describedby="idea-voice-help" placeholder="I want a hidden garden with glowing flowers. Maybe a little ghost could show players the way…"></textarea></div>
+            <div class="composer-toolbar"><button type="button" class="btn btn-ghost voice-button" id="idea-voice" aria-pressed="false">Speak your idea</button><span class="character-count" id="idea-count">0 / 6,000</span></div>
+            <p id="idea-voice-help" class="field-help">Voice uses your browser’s speech service. You can edit the words before sending.</p><p id="idea-voice-status" class="voice-status" role="status"></p>
+            <div class="composer-actions"><button type="submit" class="btn btn-primary" id="save-idea">Save idea</button><button type="button" class="btn btn-secondary" id="use-idea">Use in my game <span aria-hidden="true">↗</span></button></div>
+            <p class="field-help" id="idea-save-status" role="status">Drafts stay in this browser. Saved ideas stay with your studio.</p>
+          </form>
+        </article>
+        <aside class="card saved-notebook" aria-labelledby="saved-ideas-heading"><div class="saved-heading"><h2 id="saved-ideas-heading">My ideas</h2><button type="button" class="text-button" id="new-idea">+ New page</button></div><div id="saved-ideas" class="saved-ideas"><p class="card-sub">Loading your notebook…</p></div></aside>
       </div>
+      <div class="sparks-intro"><p class="eyebrow">A LITTLE INSPIRATION</p><h2>Borrow a spark. Make it yours.</h2><p class="card-sub">Open an idea in your notebook, then change anything you like.</p></div>
       <div id="sparks-grid" class="sparks-grid"></div>
+    </section>
+    <section id="panel-agent" role="tabpanel" aria-labelledby="tab-agent" class="tab-panel" tabindex="0" hidden>
+      <div class="agent-layout">
+        <article class="card request-card"><div class="card-heading"><span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#icon-spark" /></svg></span><div><h2 id="request-heading">What shall we change?</h2><p class="card-sub">Your words. Your world. A little help bringing them together.</p></div></div>
+          <form id="agent-request-form" class="companion-form" action="/api/agent/runs" method="post" aria-labelledby="request-heading">
+            <label class="composer-label" for="agent-prompt">Tell your agent what you’d like <span class="required-label">(required)</span></label>
+            <textarea id="agent-prompt" name="prompt" required maxlength="6000" rows="6" aria-describedby="request-help request-voice-help" placeholder="Make it nighttime, give the moon garden a soft purple glow, and let me jump a little higher."></textarea>
+            <div class="composer-toolbar"><button type="button" class="btn btn-ghost voice-button" id="request-voice" aria-pressed="false">Speak a change</button><span class="character-count" id="request-count">0 / 6,000</span></div>
+            <p id="request-voice-help" class="field-help">Voice uses your browser’s speech service. Review the words, then send.</p><p id="request-voice-status" class="voice-status" role="status"></p>
+            <div class="composer-actions"><button type="submit" class="btn btn-primary" id="send-request">Send to agent <span aria-hidden="true">↗</span></button><button type="button" class="btn btn-secondary" data-agent-settings>Agent settings</button></div>
+            <p id="request-help" class="field-help">Requests go to your chosen agent. Its plan or API usage limits apply.</p>
+          </form>
+          <div id="request-status" class="request-status" role="status" hidden></div>
+          <button type="button" id="cancel-request" class="btn btn-secondary" hidden>Stop request</button>
+        </article>
+        <aside class="agent-explainer"><p class="eyebrow">YOUR CREATIVE PARTNER</p><h2>Small words.<br>New possibilities.</h2><p>Try “make the jumps gentler” or “add a character who knows a secret.” You can follow up after each reply.</p><div class="connection-summary"><span class="status-dot"></span><strong data-agent-name>Choose your agent</strong></div><button type="button" class="text-button" data-agent-settings>Choose or change agent <span aria-hidden="true">↗</span></button><div class="safety-note"><svg class="icon" aria-hidden="true"><use href="#icon-clock" /></svg><div><strong>A way back, always.</strong><p>Changes are checked before they reach your world. Successful updates get a Time Machine checkpoint.</p></div></div></aside>
+      </div>
+      <div class="request-history-heading"><h2>Your conversation</h2><p class="card-sub">Recent requests stay here when you come back.</p></div><div id="request-history" class="request-history"></div>
     </section>
       <footer class="workspace-footer"><span>MADE OF SMALL IDEAS &amp; A LITTLE MAGIC</span><span aria-hidden="true">✧</span><span>Companion Control Panel</span></footer>
   </main></div></div>
@@ -358,6 +385,26 @@
     </form>
   </dialog>
 
+
+  <dialog id="agent-settings-dialog" aria-labelledby="agent-settings-title" closedby="any">
+    <div class="settings-heading"><div><p class="eyebrow">A HELPER OF YOUR OWN</p><h2 id="agent-settings-title">Choose your agent</h2></div><button type="button" class="btn btn-ghost" id="close-agent-settings" aria-label="Close agent settings">×</button></div>
+    <p class="field-help">Connect an agent already on this computer, or use an API key from your provider.</p>
+    <form id="agent-connection-form" class="companion-form" action="/api/agents/connection" method="post" aria-labelledby="agent-settings-title">
+      <fieldset class="connection-mode"><legend>How would you like to connect?</legend><label class="checkbox-pill"><input type="radio" name="connectionMode" value="cli" checked /> Installed agent</label><label class="checkbox-pill"><input type="radio" name="connectionMode" value="api" /> API key</label></fieldset>
+      <div id="cli-settings"><div class="field"><label for="cli-provider">Your coding agent</label><select id="cli-provider" name="cliProvider"><option value="codex">Codex</option><option value="claude">Claude Code</option><option value="gemini">Gemini CLI</option><option value="custom">Another local agent</option></select></div><p id="cli-availability" class="field-help">Checking installed agents…</p>
+        <div id="custom-agent-settings" hidden><div class="field"><label for="agent-command">Executable path (required)</label><input id="agent-command" name="command" type="text" maxlength="500" spellcheck="false" autocapitalize="none" placeholder="/path/to/your-agent" /></div><div class="field"><label for="agent-args">Arguments as a JSON list</label><input id="agent-args" name="args" type="text" value="[]" spellcheck="false" autocapitalize="none" aria-describedby="custom-agent-help" /></div><p id="custom-agent-help" class="field-help">For a headless coding agent that reads its request from standard input and edits files in its working folder. Use a trusted executable; keep secrets out of arguments.</p></div>
+      </div>
+      <div id="api-settings" hidden>
+        <div class="field"><label for="api-provider">API provider</label><select id="api-provider" name="apiProvider"><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option><option value="google">Google Gemini</option><option value="compatible">Another OpenAI-compatible API</option></select></div>
+        <div id="api-url-field" class="field" hidden><label for="api-base-url">API base URL (required)</label><input id="api-base-url" name="baseUrl" type="url" placeholder="https://api.example.com/v1" autocapitalize="none" spellcheck="false" /></div>
+        <div class="field"><label for="api-model">Model name (required)</label><input id="api-model" name="model" type="text" maxlength="150" placeholder="Model ID from your provider" autocapitalize="none" spellcheck="false" /></div>
+        <div class="field"><label for="api-key">API key</label><input id="api-key" name="apiKey" type="password" maxlength="1000" autocomplete="new-password" aria-describedby="api-key-help" /><p id="api-key-help" class="field-help">Stored only in this project’s private local settings, never in the browser or Git. Leave blank to keep a saved key for the same provider and URL. Local compatible APIs may not need one.</p></div>
+        <p class="field-help">Sending a request shares your game source and recent conversation with this provider and may incur API charges.</p>
+      </div>
+      <div id="agent-connection-status" class="field-help" role="status"></div>
+      <div class="composer-actions"><button type="submit" class="btn btn-primary" id="connect-agent">Save connection</button><button type="button" class="btn btn-ghost" id="disconnect-agent" hidden>Disconnect</button></div>
+    </form>
+  </dialog>
 
   <script type="module" src="/app.js"></script>
 </body>

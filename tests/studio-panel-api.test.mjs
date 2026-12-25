@@ -28,21 +28,24 @@ test("Companion Control Panel API serves status, config updates, snapshots, and 
   const { port } = server.address();
   const baseUrl = `http://127.0.0.1:${port}`;
 
+  const { csrfToken } = await (await fetch(`${baseUrl}/api/session`)).json();
+  const request = (url, options = {}) => fetch(url, { ...options, headers: { "X-Studio-Token": csrfToken, "Content-Type": "application/json", ...options.headers } });
+
   try {
     // 1. Static HTML, CSS, JS
-    const htmlRes = await fetch(`${baseUrl}/`);
+    const htmlRes = await request(`${baseUrl}/`);
     assert.equal(htmlRes.status, 200);
     const htmlText = await htmlRes.text();
     assert.ok(htmlText.includes("Companion Control Panel"));
 
-    const cssRes = await fetch(`${baseUrl}/styles.css`);
+    const cssRes = await request(`${baseUrl}/styles.css`);
     assert.equal(cssRes.status, 200);
 
-    const jsRes = await fetch(`${baseUrl}/app.js`);
+    const jsRes = await request(`${baseUrl}/app.js`);
     assert.equal(jsRes.status, 200);
 
     // 2. Status endpoint
-    const statusRes = await fetch(`${baseUrl}/api/status`);
+    const statusRes = await request(`${baseUrl}/api/status`);
     assert.equal(statusRes.status, 200);
     const status = await statusRes.json();
     assert.equal(status.gameTitle, "Emily's Party Plaza");
@@ -50,12 +53,12 @@ test("Companion Control Panel API serves status, config updates, snapshots, and 
     assert.equal(status.validationOk, true);
 
     // 3. GET + PUT valid config
-    const cfgRes = await fetch(`${baseUrl}/api/config`);
+    const cfgRes = await request(`${baseUrl}/api/config`);
     const { config } = await cfgRes.json();
     config.game.title = "Emily's Rainbow Kingdom";
     config.player.jumpPower = 88;
 
-    const putRes = await fetch(`${baseUrl}/api/config`, {
+    const putRes = await request(`${baseUrl}/api/config`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ config, saveLabel: "Made Rainbow Kingdom" }),
@@ -68,7 +71,7 @@ test("Companion Control Panel API serves status, config updates, snapshots, and 
     // 4. Reject invalid config cleanly with 400
     const badConfig = structuredClone(config);
     badConfig.game.theme = "not-a-theme";
-    const badRes = await fetch(`${baseUrl}/api/config`, {
+    const badRes = await request(`${baseUrl}/api/config`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ config: badConfig }),
@@ -79,12 +82,12 @@ test("Companion Control Panel API serves status, config updates, snapshots, and 
     assert.ok(badData.errors.length > 0);
 
     // 5. Snapshots list + create + restore
-    const snapsRes = await fetch(`${baseUrl}/api/snapshots`);
+    const snapsRes = await request(`${baseUrl}/api/snapshots`);
     const { snapshots } = await snapsRes.json();
     assert.ok(snapshots.length >= 2);
 
     const initialSnap = snapshots[snapshots.length - 1];
-    const restoreRes = await fetch(`${baseUrl}/api/snapshots/restore`, {
+    const restoreRes = await request(`${baseUrl}/api/snapshots/restore`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ hash: initialSnap.hash }),

@@ -1,3 +1,7 @@
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { createCompanionStore } from "./lib/companion-store.mjs";
+import { createAgentBridge } from "./lib/agent-bridge.mjs";
+import { detectAgents, validateConnection, publicConnection } from "./lib/agent-providers.mjs";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
@@ -61,6 +65,18 @@ function readJsonBody(req, maxBytes = 1024 * 1024) {
 
 export function createStudioPanelServer(options = {}) {
   const root = options.root || REPO_ROOT;
+  const store = createCompanionStore(root);
+  const bridge = createAgentBridge({ root, store, ...options.agentOptions });
+  const csrfToken = randomBytes(32).toString("hex");
+  let agentAvailability;
+  let agentAvailabilityTime = 0;
+  async function availableAgents() {
+    if (!agentAvailability || Date.now() - agentAvailabilityTime > 30000) {
+      agentAvailabilityTime = Date.now();
+      agentAvailability = detectAgents();
+    }
+    return agentAvailability;
+  }
   let rojoProcess = null;
   let rojoLogs = [];
 
@@ -91,7 +107,43 @@ export function createStudioPanelServer(options = {}) {
     const pathname = urlObj.pathname;
 
     try {
-      // API routes
+      // Only pages served by this loopback server may control local agents or write files.
+      const port = req.socket.localPort;
+      const allowedHosts = [`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`];
+      if (!allowedHosts.includes(req.headers.host) || (req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) || req.headers["sec-fetch-site"] === "cross-site") {
+        return sendJson(res, 403, { error: "Open the companion panel on localhost to use this action." });
+      }
+      if (pathname === "/api/session" && req.method === "GET") return sendJson(res, 200, { csrfToken });
+      if (pathname.startsWith("/api/") && !["GET", "HEAD"].includes(req.method)) {
+        const token = Buffer.from(req.headers["x-studio-token"] || "");
+        const expected = Buffer.from(csrfToken);
+        if (token.length !== expected.length || !timingSafeEqual(token, expected)) return sendJson(res, 403, { error: "The panel session expired. Reload and try again." });
+        if (!req.headers["content-type"]?.startsWith("application/json")) return sendJson(res, 415, { error: "Send this action as JSON." });
+        if (bridge.busy && ["/api/config", "/api/snapshots", "/api/snapshots/restore", "/api/rojo/build", "/api/agents/connection"].includes(pathname)) return sendJson(res, 409, { error: "Your agent is working. Let it finish or stop the request before changing the world." });
+      }
+      if (pathname === "/api/agents" && req.method === "GET") return sendJson(res, 200, { connection: publicConnection(store.read("connection", null)), agents: await availableAgents() });
+      if (pathname === "/api/agents/connection" && req.method === "PUT") {
+        const connection = validateConnection(await readJsonBody(req), store.read("connection", null));
+        store.write("connection", connection);
+        return sendJson(res, 200, { connection: publicConnection(connection) });
+      }
+      if (pathname === "/api/agents/connection" && req.method === "DELETE") {
+        store.write("connection", null);
+        return sendJson(res, 200, { connection: null });
+      }
+      if (pathname === "/api/agent/runs" && req.method === "GET") return sendJson(res, 200, { runs: bridge.history(), busy: bridge.busy });
+      if (pathname === "/api/agent/runs" && req.method === "POST") {
+        const body = await readJsonBody(req);
+        return sendJson(res, 202, { run: bridge.start(body.prompt) });
+      }
+      const cancel = pathname.match(/^\/api\/agent\/runs\/([a-f0-9-]+)\/cancel$/);
+      if (cancel && req.method === "POST") return sendJson(res, 200, bridge.cancel(cancel[1]));
+      if (pathname === "/api/ideas" && req.method === "GET") return sendJson(res, 200, { ideas: store.listIdeas() });
+      if (pathname === "/api/ideas" && req.method === "POST") return sendJson(res, 201, { idea: store.saveIdea(await readJsonBody(req)) });
+      const idea = pathname.match(/^\/api\/ideas\/([a-f0-9-]+)$/);
+      if (idea && req.method === "PUT") return sendJson(res, 200, { idea: store.saveIdea(await readJsonBody(req), idea[1]) });
+      if (idea && req.method === "DELETE") { store.deleteIdea(idea[1]); return sendJson(res, 200, { ok: true }); }
+      // Game API routes
       if (pathname === "/api/status" && req.method === "GET") {
         const config = readConfig();
         const rojo = checkToolVersion("rojo");
@@ -243,7 +295,7 @@ export function createStudioPanelServer(options = {}) {
       // Static files from studio-panel/public
       const relPath = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
       const safePath = path.resolve(PUBLIC_DIR, relPath);
-      if (!safePath.startsWith(PUBLIC_DIR) || !fs.existsSync(safePath) || fs.statSync(safePath).isDirectory()) {
+      if (!safePath.startsWith(`${PUBLIC_DIR}${path.sep}`) || !fs.existsSync(safePath) || fs.statSync(safePath).isDirectory()) {
         return sendJson(res, 404, { error: "Not found" });
       }
 
@@ -254,15 +306,16 @@ export function createStudioPanelServer(options = {}) {
       });
       fs.createReadStream(safePath).pipe(res);
     } catch (err) {
-      sendJson(res, 500, { ok: false, error: err.message || "Unexpected server error." });
+      sendJson(res, err.statusCode || 500, { ok: false, error: err.message || "Unexpected server error." });
     }
   });
 
   server.on("close", () => {
     stopRojo();
+    bridge.shutdown();
   });
 
-  return { server, stopRojo };
+  return { server, stopRojo, stopAgent: () => bridge.shutdown() };
 }
 
 function openBrowser(url) {
@@ -280,7 +333,7 @@ const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPat
 if (isMain) {
   const port = Number(process.env.PORT) || 3487;
   const host = "127.0.0.1";
-  const { server, stopRojo } = createStudioPanelServer({ root: REPO_ROOT });
+  const { server, stopRojo, stopAgent } = createStudioPanelServer({ root: REPO_ROOT });
 
   server.listen(port, host, () => {
     const url = `http://${host}:${port}`;
@@ -291,6 +344,7 @@ if (isMain) {
   });
 
   const cleanup = () => {
+    stopAgent();
     stopRojo();
     server.close(() => process.exit(0));
   };
